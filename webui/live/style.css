@@ -2794,11 +2794,38 @@ body.continuous-on .mic:not(.listening):not(.transcribing) {
   padding: 0 4px;
   border: 1px solid rgba(108, 182, 255, .18);
   border-radius: 999px;
+  background: transparent;
   color: #8aa7b8;
+  font: inherit;
   font-size: 8px;
   letter-spacing: .02em;
+  line-height: 1.5;
   text-overflow: ellipsis;
   white-space: nowrap;
+  cursor: pointer;
+}
+.memory-record-head .memory-record-theme:hover {
+  border-color: rgba(79, 240, 200, .42);
+  color: var(--accent);
+}
+.memory-date-divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 9px 0 2px;
+  color: #6f8797;
+  font-size: 8px;
+  letter-spacing: .1em;
+}
+.memory-date-divider::before,
+.memory-date-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: rgba(108, 182, 255, .12);
+}
+.memory-date-divider span {
+  flex: none;
 }
 .memory-record-head em {
   margin-left: auto;

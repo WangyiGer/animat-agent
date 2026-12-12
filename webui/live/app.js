@@ -136,6 +136,7 @@
   let memoryDrawerTheme = "";
   let memoryDrawerRange = "all";
   let memoryDrawerSort = "time";
+  let memoryDrawerLastDate = "";
   let memoryDrawerLoaded = false;
   let memoryExportBusy = false;
   let memoryDrawerSearchTimer = null;
@@ -614,6 +615,44 @@
     });
   }
 
+  function memoryDayKey(timestamp) {
+    const value = Number(timestamp);
+    if (!Number.isFinite(value) || value <= 0) return "";
+    const date = new Date(value * 1000);
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  }
+
+  function memoryDayLabel(timestamp) {
+    const value = Number(timestamp);
+    if (!Number.isFinite(value) || value <= 0) return "";
+    const date = new Date(value * 1000);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const day = new Date(date);
+    day.setHours(0, 0, 0, 0);
+    const diff = Math.round((today.getTime() - day.getTime()) / 86400000);
+    if (diff === 0) return "今天";
+    if (diff === 1) return "昨天";
+    if (date.getFullYear() === today.getFullYear()) {
+      return `${date.getMonth() + 1} 月 ${date.getDate()} 日`;
+    }
+    return `${date.getFullYear()} 年 ${date.getMonth() + 1} 月 ${date.getDate()} 日`;
+  }
+
+  function appendMemoryDateDivider(timestamp) {
+    if (!els.memoryDrawerList) return;
+    const key = memoryDayKey(timestamp);
+    const label = memoryDayLabel(timestamp);
+    if (!key || !label || key === memoryDrawerLastDate) return;
+    const divider = document.createElement("div");
+    divider.className = "memory-date-divider";
+    const text = document.createElement("span");
+    text.textContent = label;
+    divider.appendChild(text);
+    els.memoryDrawerList.appendChild(divider);
+    memoryDrawerLastDate = key;
+  }
+
   function escapeRegExp(value) {
     return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   }
@@ -651,6 +690,9 @@
     head.className = "memory-record-head";
     const time = document.createElement("time");
     time.textContent = formatMemoryTime(memory.timestamp);
+    if (Number(memory.timestamp) > 0) {
+      time.title = new Date(Number(memory.timestamp) * 1000).toLocaleString("zh-CN");
+    }
     const emotion = document.createElement("span");
     emotion.textContent = moodLabel(memory.emotion);
     const intensity = document.createElement("em");
@@ -664,9 +706,18 @@
     highlightText(summary, text || raw || "（这条记忆没有留下文字）", memoryDrawerQuery);
 
     if (memory.theme_label) {
-      const theme = document.createElement("span");
+      const theme = document.createElement("button");
+      theme.type = "button";
       theme.className = "memory-record-theme";
       theme.textContent = String(memory.theme_label);
+      theme.title = `${memory.theme_label} · 只看这个主题`;
+      theme.setAttribute("aria-label", `只看主题 ${memory.theme_label}`);
+      theme.addEventListener("click", () => {
+        if (memoryDrawerMode !== "global" || !memory.topic) return;
+        if (memoryDrawerTheme === memory.topic) return;
+        memoryDrawerTheme = memory.topic;
+        reloadMemoryDrawer();
+      });
       head.insertBefore(theme, emotion);
     }
     row.append(head, summary);
@@ -692,6 +743,7 @@
       memoryDrawerOffset = 0;
       memoryDrawerTotal = 0;
       memoryDrawerLoaded = false;
+      memoryDrawerLastDate = "";
       updateMemoryExportState();
       if (els.memoryDrawerList) els.memoryDrawerList.replaceChildren();
       if (els.memoryDrawerStatus) els.memoryDrawerStatus.textContent = "加载中…";
@@ -731,6 +783,7 @@
         els.memoryDrawerList.appendChild(renderMemoryEmpty(payload));
       }
       for (const item of payload.items) {
+        appendMemoryDateDivider(item.timestamp);
         els.memoryDrawerList.appendChild(renderMemoryRecord(item));
       }
       memoryDrawerOffset = offset + payload.items.length;
