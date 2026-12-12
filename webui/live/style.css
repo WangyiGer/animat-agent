@@ -2452,6 +2452,15 @@ body.continuous-on .mic:not(.listening):not(.transcribing) {
   border-color: rgba(79, 240, 200, .55);
   background: rgba(79, 240, 200, .16);
 }
+.memory-undo {
+  color: #ffd38a;
+  border-color: rgba(255, 211, 138, .28);
+  background: rgba(255, 211, 138, .05);
+}
+.memory-undo:hover {
+  border-color: rgba(255, 211, 138, .5);
+  background: rgba(255, 211, 138, .12);
+}
 @keyframes memory-pulse {
   0%, 100% { opacity: .45; }
   50% { opacity: .9; }

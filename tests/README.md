@@ -104,7 +104,7 @@ python3 -m pytest tests/ -v
 | `test_homeostasis.py` | 9 | 驱力计算、马斯洛仲裁、感受衰减、混合情感 Prompt |
 | `test_agent_ui_reply.py` | 7 | GUI Agent 回复回读与确认门控 |
 | `test_dialogue_memory.py` | 3 | 对话侧向量记忆召回与阈值过滤 |
-| `test_memory_themes.py` | 8 | 主题分桶、桶内聚类、稳定标签、上下文长度、人工覆盖持久化 |
+| `test_memory_themes.py` | 9 | 主题分桶、桶内聚类、稳定标签、上下文长度、人工覆盖与撤销 |
 | `test_runtime_hardening.py` | 16 | 运行时加固、生命周期、异常输入与资源回收 |
 | `test_token_clusters.py` | 7 | 分组候选扩展、跨类去重、上限控制、调制器重建、敌意回路覆盖 |
 | `test_vector_memory.py` | 9 | 写入、召回、去重、遗忘与状态偏置 |
@@ -113,7 +113,7 @@ python3 -m pytest tests/ -v
 | Scenario: Emotion Mixing | 4 | 恐惧+关怀、疼痛升级 RAGE、安全抚摸、PANIC 压过 PLAY |
 | Scenario: Spontaneous | 4 | 主动说/自言自语分类、记忆检索词拼接、低电经历召回 |
 
-合计 **73 passed**。`test_memory_themes.py` 会验证“工作台/书架/电量/天气/社交”分桶，避免 300 多条记忆全部塌成一条主题；同时验证改名、置顶、隐藏和恢复持久化。
+合计 **74 passed**。`test_memory_themes.py` 会验证“工作台/书架/电量/天气/社交”分桶，避免 300 多条记忆全部塌成一条主题；同时验证改名、置顶、隐藏、恢复和撤销持久化。
 
 ---
 

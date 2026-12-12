@@ -196,3 +196,29 @@ def test_theme_override_can_reset_label_and_pin(tmp_path):
 
     overrides.update("workbench", reset=True)
     assert overrides.load()["themes"] == {}
+
+
+def test_theme_override_history_and_undo(tmp_path):
+    path = tmp_path / "memory_theme_overrides.json"
+    overrides = MemoryThemeOverrides(path)
+    assert overrides.history_depth() == 0
+
+    overrides.update("workbench", label="第一次命名", pinned=True)
+    overrides.update("workbench", label="第二次命名")
+    assert overrides.history_depth() == 2
+
+    # 同样的值再写一次不应制造一条空历史。
+    overrides.update("workbench", label="第二次命名")
+    assert overrides.history_depth() == 2
+
+    entry = overrides.undo_last()
+    assert entry["topic"] == "workbench"
+    record = overrides.load()["themes"]["workbench"]
+    assert record["label"] == "第一次命名"
+    assert record["pinned"] is True
+    assert overrides.history_depth() == 1
+
+    overrides.undo_last()
+    assert "workbench" not in overrides.load()["themes"]
+    assert overrides.history_depth() == 0
+    assert overrides.undo_last() is None

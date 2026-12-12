@@ -49,6 +49,7 @@
     memoryThemes: $("memoryThemes"),
     memoryRefresh: $("memoryRefresh"),
     memoryManage: $("memoryManage"),
+    memoryUndo: $("memoryUndo"),
     memoryMeta: $("memoryMeta"),
     memoryThemeList: $("memoryThemeList"),
   };
@@ -218,6 +219,11 @@
   function renderMemoryThemes(data) {
     if (!els.memoryThemes || !els.memoryThemeList) return;
     memoryPayload = data && Array.isArray(data.themes) ? data : null;
+    if (els.memoryUndo) {
+      const canUndo = Boolean(memoryPayload && memoryPayload.can_undo);
+      els.memoryUndo.hidden = !canUndo;
+      els.memoryUndo.disabled = !canUndo;
+    }
     const allThemes = memoryPayload ? memoryPayload.themes : [];
     if (!allThemes.length) {
       els.memoryThemes.hidden = true;
@@ -378,6 +384,39 @@
       els.memoryManage.setAttribute("aria-pressed", String(memoryManageMode));
     }
     if (memoryPayload) renderMemoryThemes(memoryPayload);
+  }
+
+  async function undoMemoryTheme() {
+    const button = els.memoryUndo;
+    if (!button || button.disabled || memoryEditBusy) return;
+    memoryEditBusy = true;
+    button.disabled = true;
+    const original = button.textContent || "撤销";
+    button.textContent = "撤销中";
+    try {
+      const response = await fetch("/api/memory/themes/undo", {
+        method: "POST",
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      let payload = null;
+      try {
+        payload = await response.json();
+      } catch (err) {
+        payload = null;
+      }
+      if (!response.ok) {
+        throw new Error((payload && payload.error) || `HTTP ${response.status}`);
+      }
+      if (payload && Array.isArray(payload.themes)) renderMemoryThemes(payload);
+      toast("已撤销上一步主题调整");
+    } catch (err) {
+      toast(err.message || "撤销失败", 3000);
+    } finally {
+      memoryEditBusy = false;
+      button.textContent = original;
+      if (memoryPayload && memoryPayload.can_undo) button.disabled = false;
+    }
   }
 
   async function refreshMemoryThemes() {
@@ -1756,6 +1795,9 @@
   }
   if (els.memoryManage) {
     els.memoryManage.addEventListener("click", () => setMemoryManageMode(!memoryManageMode));
+  }
+  if (els.memoryUndo) {
+    els.memoryUndo.addEventListener("click", undoMemoryTheme);
   }
 
   if (els.vitalsToggle && els.vitals) {

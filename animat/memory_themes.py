@@ -159,18 +159,29 @@ class MemoryThemeOverrides:
     主题本身每次从数据库重新聚类，不能把 ``MemoryTheme`` 对象直接存下来；
     这里只保存“工作台这个桶叫什么、是否置顶、是否隐藏”。没有覆盖记录
     的主题继续使用自动生成的标签。写入采用临时文件 + 原子替换，避免
-    进程在写到一半时留下半个 JSON。
+    进程在写到一半时留下半个 JSON。最近 20 次调整会保留 before/after
+    快照，支持一步撤销。
     """
 
     MAX_LABEL = 24
+    MAX_HISTORY = 20
 
     def __init__(self, path: str | Path | None):
         self.path = Path(path) if path else None
         self._lock = threading.RLock()
 
-    def load(self) -> dict[str, dict]:
+    def load(self) -> dict:
         with self._lock:
             return self._read()
+
+    def history_depth(self) -> int:
+        with self._lock:
+            return len(self._read().get("history", []))
+
+    def last_action(self) -> dict | None:
+        with self._lock:
+            history = self._read().get("history", [])
+            return history[-1] if history else None
 
     def update(
         self,
@@ -185,6 +196,8 @@ class MemoryThemeOverrides:
         with self._lock:
             data = self._read()
             themes = data.setdefault("themes", {}) if isinstance(data, dict) else {}
+            before = themes.get(topic)
+            before_copy = dict(before) if isinstance(before, dict) else None
             if reset:
                 themes.pop(topic, None)
             else:
@@ -205,8 +218,40 @@ class MemoryThemeOverrides:
                     themes[topic] = record
                 else:
                     themes.pop(topic, None)
+            after = themes.get(topic)
+            after_copy = dict(after) if isinstance(after, dict) else None
+            if before_copy == after_copy:
+                return after
+            history = data.setdefault("history", [])
+            history.append({
+                "at": int(time.time()),
+                "topic": topic,
+                "before": before_copy,
+                "after": after_copy,
+            })
+            if len(history) > self.MAX_HISTORY:
+                data["history"] = history[-self.MAX_HISTORY:]
             self._write(data)
-            return themes.get(topic)
+            return after
+
+    def undo_last(self) -> dict | None:
+        """撤回最近一次主题调整，返回被撤回的 history 条目。"""
+        with self._lock:
+            data = self._read()
+            history = data.get("history", [])
+            if not history:
+                return None
+            entry = history.pop()
+            themes = data.setdefault("themes", {})
+            topic = entry.get("topic")
+            before = entry.get("before")
+            if isinstance(topic, str):
+                if isinstance(before, dict) and before:
+                    themes[topic] = dict(before)
+                else:
+                    themes.pop(topic, None)
+            self._write(data)
+            return entry
 
     def apply(self, themes: list[MemoryTheme]) -> list[MemoryTheme]:
         """把持久化调整套到刚构建出来的主题上。"""
@@ -227,32 +272,39 @@ class MemoryThemeOverrides:
 
     def _read(self) -> dict:
         if self.path is None or not self.path.exists():
-            return {"version": 1, "themes": {}}
+            return {"version": 1, "themes": {}, "history": []}
         try:
             raw = json.loads(self.path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
-            return {"version": 1, "themes": {}}
+            return {"version": 1, "themes": {}, "history": []}
         if not isinstance(raw, dict):
-            return {"version": 1, "themes": {}}
+            return {"version": 1, "themes": {}, "history": []}
         records = raw.get("themes")
         if not isinstance(records, dict):
-            return {"version": 1, "themes": {}}
+            records = {}
         clean: dict[str, dict] = {}
         for topic, record in records.items():
             if not isinstance(topic, str) or not isinstance(record, dict):
                 continue
-            item: dict = {}
-            if isinstance(record.get("label"), str):
-                label = self._clean_label(record["label"])
-                if label:
-                    item["label"] = label
-            if isinstance(record.get("pinned"), bool):
-                item["pinned"] = record["pinned"]
-            if isinstance(record.get("hidden"), bool):
-                item["hidden"] = record["hidden"]
+            item = self._clean_record(record)
             if item:
                 clean[topic] = item
-        return {"version": 1, "themes": clean}
+
+        history: list[dict] = []
+        for entry in raw.get("history", []):
+            if not isinstance(entry, dict) or not isinstance(entry.get("topic"), str):
+                continue
+            before = entry.get("before")
+            after = entry.get("after")
+            history.append({
+                "at": int(entry.get("at") or 0),
+                "topic": entry["topic"],
+                "before": self._clean_record(before) if isinstance(before, dict) else None,
+                "after": self._clean_record(after) if isinstance(after, dict) else None,
+            })
+        if len(history) > self.MAX_HISTORY:
+            history = history[-self.MAX_HISTORY:]
+        return {"version": 1, "themes": clean, "history": history}
 
     def _write(self, data: dict) -> None:
         if self.path is None:
@@ -281,6 +333,19 @@ class MemoryThemeOverrides:
                     tmp.unlink()
                 except OSError:
                     pass
+
+    @classmethod
+    def _clean_record(cls, record: dict) -> dict:
+        item: dict = {}
+        if isinstance(record.get("label"), str):
+            label = cls._clean_label(record["label"])
+            if label:
+                item["label"] = label
+        if isinstance(record.get("pinned"), bool):
+            item["pinned"] = record["pinned"]
+        if isinstance(record.get("hidden"), bool):
+            item["hidden"] = record["hidden"]
+        return item
 
     @classmethod
     def _clean_label(cls, label: str) -> str:

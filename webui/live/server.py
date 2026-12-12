@@ -573,6 +573,14 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
     return ws
 
 
+def _theme_overrides_store():
+    if str(AGENT_ROOT) not in sys.path:
+        sys.path.insert(0, str(AGENT_ROOT))
+    from animat.memory_themes import MemoryThemeOverrides
+
+    return MemoryThemeOverrides(MEMORY_THEME_OVERRIDES)
+
+
 def _build_memory_themes_payload() -> dict:
     """Read the shared SQLite memory and condense it into themes.
 
@@ -580,12 +588,12 @@ def _build_memory_themes_payload() -> dict:
     loop while the store loads and clusters.
     """
     if not MEMORY_DB.exists():
-        return {"themes": [], "updated": int(time.time())}
+        return {"themes": [], "updated": int(time.time()), "can_undo": False}
     if str(AGENT_ROOT) not in sys.path:
         sys.path.insert(0, str(AGENT_ROOT))
 
     from animat.embeddings import HashEmbedder
-    from animat.memory_themes import MemoryThemeBuilder, MemoryThemeOverrides
+    from animat.memory_themes import MemoryThemeBuilder
     from animat.vector_memory import VectorMemoryStore
 
     store = VectorMemoryStore(
@@ -594,13 +602,15 @@ def _build_memory_themes_payload() -> dict:
         path=str(MEMORY_DB),
     )
     try:
+        overrides = _theme_overrides_store()
         themes = MemoryThemeBuilder(
             store,
-            overrides=MemoryThemeOverrides(MEMORY_THEME_OVERRIDES),
+            overrides=overrides,
         ).build(include_hidden=True)
         return {
             "themes": [theme.to_dict() for theme in themes],
             "updated": int(time.time()),
+            "can_undo": overrides.history_depth() > 0,
         }
     finally:
         store.close()
@@ -620,6 +630,26 @@ async def api_memory_themes_refresh(request: web.Request) -> web.Response:
         raise web.HTTPForbidden(text="cross-site request rejected")
     _cancel_page_shutdown()
     payload = await _get_memory_themes_payload(force=True)
+    return web.json_response(payload)
+
+
+async def api_memory_themes_undo(request: web.Request) -> web.Response:
+    """Undo the most recent rename / pin / hide action."""
+    _require_session(request)
+    if not _same_site(request):
+        raise web.HTTPForbidden(text="cross-site request rejected")
+    _cancel_page_shutdown()
+    overrides = _theme_overrides_store()
+    try:
+        entry = await asyncio.to_thread(overrides.undo_last)
+    except OSError:
+        log.warning("memory theme undo failed", exc_info=True)
+        return web.json_response({"error": "撤销失败"}, status=500)
+    if not entry:
+        return web.json_response({"error": "没有可撤销的主题调整"}, status=409)
+
+    payload = await _get_memory_themes_payload(force=True)
+    payload["undo"] = entry
     return web.json_response(payload)
 
 
@@ -659,11 +689,7 @@ async def api_memory_theme_update(request: web.Request) -> web.Response:
     if not reset and label is None and pinned is None and hidden is None:
         return web.json_response({"error": "没有可更新的字段"}, status=400)
 
-    if str(AGENT_ROOT) not in sys.path:
-        sys.path.insert(0, str(AGENT_ROOT))
-    from animat.memory_themes import MemoryThemeOverrides
-
-    overrides = MemoryThemeOverrides(MEMORY_THEME_OVERRIDES)
+    overrides = _theme_overrides_store()
     try:
         await asyncio.to_thread(
             overrides.update,
@@ -851,6 +877,7 @@ def main() -> None:
     app.router.add_get("/api/voices", api_voices)
     app.router.add_post("/api/asr", api_asr)
     app.router.add_post("/api/memory/themes/refresh", api_memory_themes_refresh)
+    app.router.add_post("/api/memory/themes/undo", api_memory_themes_undo)
     app.router.add_patch("/api/memory/themes/{topic}", api_memory_theme_update)
     app.router.add_get("/api/tts", api_tts)
     app.router.add_get("/static/app.js", script)
