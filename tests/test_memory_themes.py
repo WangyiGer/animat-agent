@@ -115,3 +115,31 @@ def test_too_few_memories_produce_no_theme():
         assert builder.build() == []
     finally:
         store.close()
+
+
+def test_domain_buckets_split_workbench_from_bookshelf():
+    """即使两段经历都提到同一个人，也不该被揉成同一个主题。"""
+    store = _store()
+    try:
+        for text in (
+            "工作台上散着电路板，小明还没有回来，我先收拾一下",
+            "我站在工作台边，把电路板和螺丝刀归拢",
+            "工作台的焊点凉了，小明不在，我整理这些板子",
+            "电路板摊在工作台上，我拿盒子把它们收起来",
+            "书架上的书还是老样子，小明不在，我翻一翻",
+            "我走到书架边，看看这些书，让自己静一静",
+            "书架就在手边，我抽出书本，一页页看",
+            "书架边的阅读让我慢慢平静下来，小明还没回来",
+        ):
+            store.store(text, text)
+
+        themes = MemoryThemeBuilder(store).build()
+        topics = {theme.topic for theme in themes}
+        labels = " ".join(theme.label for theme in themes)
+
+        assert "workbench" in topics
+        assert "bookshelf" in topics
+        assert "电路板" in labels
+        assert "书架" in labels
+    finally:
+        store.close()

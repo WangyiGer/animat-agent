@@ -5,7 +5,7 @@
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Live](https://img.shields.io/badge/LIVE-127.0.0.1%3A8090-00C2A8)](http://127.0.0.1:8090/)
-[![Tests](https://img.shields.io/badge/tests-69%20passed-brightgreen)](tests/)
+[![Tests](https://img.shields.io/badge/tests-71%20passed-brightgreen)](tests/)
 
 Animat 不是“问一句答一句”的聊天机器人。它把 LLM 放进一个持续运行的身体里：有电量、温度、触摸、声音与视觉输入，有恐惧、好奇、孤独、舒适与敌意等内在回路，也有会随时间遗忘和重新浮现的记忆。
 
@@ -254,13 +254,13 @@ curl "http://127.0.0.1:8090/api/tts?text=你好，我是数字生命。&voice=lo
 pytest -q
 ```
 
-当前基线为 **69 passed**，覆盖：
+当前基线为 **71 passed**，覆盖：
 
 - 稳态与情绪混合
 - 生命周期：电量下降 → 恐惧 → 充电恢复
 - 自发行为与主动表达
 - 向量记忆写入、召回、去重、遗忘
-- 长期记忆主题聚类
+- 长期记忆主题聚类（先按工作台/书架/电量/天气/社交分桶，再在桶内聚类）
 - 注意力 token 聚类与调制器重建
 - 本地 TTS、对话记忆、运行时加固
 

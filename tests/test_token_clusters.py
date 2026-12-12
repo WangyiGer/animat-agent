@@ -89,3 +89,13 @@ def test_expand_cluster_seeds_is_deterministic():
     first = expand_cluster_seeds(seeds, max_per_cluster=8)
     second = expand_cluster_seeds(seeds, max_per_cluster=8)
     assert first == second
+
+
+def test_default_vocabulary_gives_hostility_real_coverage():
+    """敌意回路不能只有“不要/滚开”，否则身体愤怒时几乎没有词可调。"""
+    seeds = {"hostility": ["不要", "滚开", "讨厌", "攻击"]}
+    expanded = TokenClusterExpander(max_per_cluster=16).expand(seeds)
+    added = set(expanded["hostility"]) - set(seeds["hostility"])
+
+    assert len(added) >= 8
+    assert {"警告", "别过来", "受够了", "滚出去"} & added

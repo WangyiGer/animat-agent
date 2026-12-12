@@ -44,6 +44,63 @@ _DOMAIN_KEYWORDS = (
     "收拾", "整理", "探索",
 )
 
+# 主题域。向量相似度只能回答“这两句话像不像”，回答不了“它们是不
+# 是同一类经历”。中文记忆里“小明/工作台/电路板”经常同时出现，单纯
+# 靠 512 维字符哈希会把书架、充电、天气也吸进同一条主题。先按领域词
+# 分桶，再在桶内聚类，可以让“工作台上的电路板”和“书架边的等待”各
+# 自成为主题，同时保留对未知文本的纯向量兜底。
+_TOPIC_BUCKETS: dict[str, tuple[str, ...]] = {
+    "workbench": (
+        "工作台", "电路板", "螺丝刀", "焊点", "工具", "盒子",
+        "收拾", "整理", "拆装", "焊接",
+    ),
+    "bookshelf": (
+        "书架", "翻书", "看书", "阅读", "书页", "书本",
+    ),
+    "power": (
+        "充电器", "充电", "电量", "电池", "插座", "电源", "没电",
+        "低电", "关机", "续航",
+    ),
+    "weather": (
+        "天气", "阳光", "下雨", "雨声", "风", "窗外", "窗边", "冷",
+        "暖", "晒",
+    ),
+    "social": (
+        "小明", "主人", "陪伴", "聊天", "说话", "朋友",
+        "孤独", "想他", "想你", "对话",
+    ),
+}
+
+# 领域锚点。一个场景词（电路板/书架/充电器）比“回来/说话”这类通用
+# 社交词更能说明这段经历属于哪里，计分时给更高权重。
+_TOPIC_STRONG: dict[str, tuple[str, ...]] = {
+    "workbench": ("工作台", "电路板", "螺丝刀", "焊点", "焊接"),
+    "bookshelf": ("书架", "看书", "阅读", "书本"),
+    "power": ("充电器", "充电", "电量", "电池", "插座", "没电"),
+    "weather": ("天气", "阳光", "下雨", "雨声", "窗外"),
+    "social": ("小明", "主人", "陪伴", "聊天", "孤独"),
+}
+
+# 主题标签优先使用的词。标签只取 3 个词，先保证场景词不被“电量”
+# 这种顺带出现的词挤掉。
+_TOPIC_PREFERRED: dict[str, tuple[str, ...]] = {
+    "workbench": ("工作台", "电路板", "螺丝刀"),
+    "bookshelf": ("书架", "阅读", "书本"),
+    "power": ("充电器", "电量", "充电"),
+    "weather": ("天气", "阳光", "雨"),
+    "social": ("小明", "陪伴", "聊天"),
+}
+
+# 主题的稳定短标签。比“书架、小明、电量”这种关键词串更清楚，也
+# 不会因为某条代表性记忆顺带提到电量就把主题带偏。
+_TOPIC_LABELS: dict[str, str] = {
+    "workbench": "工作台与电路板",
+    "bookshelf": "书架与阅读",
+    "power": "充电器与电量",
+    "weather": "天气与窗外",
+    "social": "小明与陪伴",
+}
+
 
 @dataclass
 class MemoryTheme:
@@ -56,6 +113,7 @@ class MemoryTheme:
     last_ts: float
     keywords: list[str] = field(default_factory=list)
     avg_intensity: float = 0.5
+    topic: str = ""
     centroid: Optional[np.ndarray] = None
     members: list[VectorMemory] = field(default_factory=list, repr=False)
 
@@ -69,6 +127,7 @@ class MemoryTheme:
             "last_ts": self.last_ts,
             "keywords": list(self.keywords),
             "avg_intensity": self.avg_intensity,
+            "topic": self.topic,
             "summary": "；".join(
                 _clip(_clean_summary(r), 80) for r in self.representatives[:2]
             ),
@@ -94,20 +153,90 @@ class MemoryThemeBuilder:
         min_cluster_size: int = 2,
         max_themes: int = 4,
         merge_threshold: float = 0.65,
+        bucket_similarity_threshold: float = 0.10,
+        bucket_merge_threshold: float = 0.45,
     ):
         self.store = store
         self.similarity_threshold = similarity_threshold
         self.min_cluster_size = min_cluster_size
         self.max_themes = max_themes
         self.merge_threshold = merge_threshold
+        # 领域桶已经做了第一层语义约束，桶内可以放宽向量门槛：同一
+        # 个书架场景里的不同说法相似度可能只有 0.1~0.2，用全局 0.18
+        # 会把它们拆成一堆单条簇，最后被最小簇大小过滤掉。
+        self.bucket_similarity_threshold = bucket_similarity_threshold
+        self.bucket_merge_threshold = bucket_merge_threshold
 
     def build(self) -> list[MemoryTheme]:
         memories = [m for m in self.store.memories if m.text.strip()]
         if len(memories) < self.min_cluster_size:
             return []
 
-        clusters: list[dict] = []
+        grouped: dict[str, list[VectorMemory]] = {}
+        unmatched: list[VectorMemory] = []
         for mem in sorted(memories, key=lambda m: m.timestamp):
+            topic = self._match_topic(mem.text)
+            if topic:
+                grouped.setdefault(topic, []).append(mem)
+            else:
+                unmatched.append(mem)
+
+        themes: list[MemoryTheme] = []
+        for topic, members in grouped.items():
+            if len(members) >= self.min_cluster_size:
+                themes.extend(self._themes_from_members(
+                    members,
+                    topic,
+                    similarity_threshold=self.bucket_similarity_threshold,
+                    merge_threshold=self.bucket_merge_threshold,
+                ))
+        # 没有命中任何领域词的记忆仍然走纯向量聚类，避免新话题被丢掉。
+        if len(unmatched) >= self.min_cluster_size:
+            themes.extend(self._themes_from_members(
+                unmatched,
+                "other",
+                similarity_threshold=self.similarity_threshold,
+                merge_threshold=self.merge_threshold,
+            ))
+
+        themes.sort(
+            key=lambda t: (t.count, t.avg_intensity, t.last_ts),
+            reverse=True,
+        )
+        return themes[: self.max_themes]
+
+    @staticmethod
+    def _match_topic(text: str) -> str:
+        """按领域词把记忆分到最贴近的经历桶。
+
+        计分同时考虑出现次数和词长：``工作台`` 比 ``整理`` 更能定义
+        一个场景，避免一句“整理一下”把无关记忆吸进工作台。
+        """
+        best_topic = ""
+        best_score = 0.0
+        for topic, keywords in _TOPIC_BUCKETS.items():
+            strong = _TOPIC_STRONG.get(topic, ())
+            score = 0.0
+            for keyword in keywords:
+                count = text.count(keyword)
+                if count:
+                    weight = 2.5 if keyword in strong else 1.0
+                    score += count * weight * (1.0 + len(keyword) / 4.0)
+            if score > best_score:
+                best_topic = topic
+                best_score = score
+        return best_topic
+
+    def _themes_from_members(
+        self,
+        members: list[VectorMemory],
+        topic: str,
+        *,
+        similarity_threshold: float,
+        merge_threshold: float,
+    ) -> list[MemoryTheme]:
+        clusters: list[dict] = []
+        for mem in members:
             vec = mem.embedding
             best_index = -1
             best_score = -1.0
@@ -116,25 +245,28 @@ class MemoryThemeBuilder:
                 if score > best_score:
                     best_score = score
                     best_index = i
-            if best_index >= 0 and best_score >= self.similarity_threshold:
+            if best_index >= 0 and best_score >= similarity_threshold:
                 cluster = clusters[best_index]
                 cluster["members"].append(mem)
                 cluster["centroid"] = _update_centroid(cluster["centroid"], vec)
             else:
                 clusters.append({"centroid": vec.copy(), "members": [mem]})
 
-        themes = [self._theme(cluster["members"]) for cluster in clusters]
+        themes = [
+            self._theme(cluster["members"], topic=topic)
+            for cluster in clusters
+        ]
         # 先把小簇也放进来合并，再按最小簇大小过滤。否则一个只出现
         # 一次的近义说法会在合并前被丢掉，主题永远收不全。
-        themes = self._merge_similar(themes)
-        themes = [t for t in themes if t.count >= self.min_cluster_size]
-        themes.sort(
-            key=lambda t: (t.count, t.avg_intensity, t.last_ts),
-            reverse=True,
-        )
-        return themes[: self.max_themes]
+        themes = self._merge_similar(themes, threshold=merge_threshold)
+        return [t for t in themes if t.count >= self.min_cluster_size]
 
-    def _merge_similar(self, themes: list[MemoryTheme]) -> list[MemoryTheme]:
+    def _merge_similar(
+        self,
+        themes: list[MemoryTheme],
+        *,
+        threshold: float | None = None,
+    ) -> list[MemoryTheme]:
         """合并被贪心聚类切开的同一主题。
 
         贪心分配有一个已知问题：先形成的大簇会把质心拉宽，后面语义
@@ -150,19 +282,21 @@ class MemoryThemeBuilder:
                     if themes[i].centroid is None or themes[j].centroid is None:
                         continue
                     similarity = float(np.dot(themes[i].centroid, themes[j].centroid))
-                    if similarity >= self.merge_threshold:
+                    merge_at = self.merge_threshold if threshold is None else threshold
+                    if similarity >= merge_at:
                         members = themes[i].members + themes[j].members
+                        topic = themes[i].topic
                         themes = [
                             t for k, t in enumerate(themes) if k not in (i, j)
                         ]
-                        themes.append(self._theme(members))
+                        themes.append(self._theme(members, topic=topic))
                         merged = True
                         break
                 if merged:
                     break
         return themes
 
-    def _theme(self, members: list[VectorMemory]) -> MemoryTheme:
+    def _theme(self, members: list[VectorMemory], topic: str = "") -> MemoryTheme:
         emotion_counts = Counter(m.emotion for m in members)
         dominant_emotion = emotion_counts.most_common(1)[0][0]
         representatives = [
@@ -173,8 +307,13 @@ class MemoryThemeBuilder:
                 reverse=True,
             )
         ]
-        keywords = _extract_keywords(m.text for m in members)
-        label = "、".join(keywords[:3]) if keywords else _clip(representatives[0], 18)
+        keywords = _extract_keywords(
+            (m.text for m in members),
+            preferred_terms=_TOPIC_PREFERRED.get(topic, ()),
+        )
+        label = _TOPIC_LABELS.get(topic) or (
+            "、".join(keywords[:3]) if keywords else _clip(representatives[0], 18)
+        )
         return MemoryTheme(
             label=label,
             count=len(members),
@@ -184,6 +323,7 @@ class MemoryThemeBuilder:
             last_ts=max(m.timestamp for m in members),
             keywords=keywords,
             avg_intensity=sum(m.intensity for m in members) / len(members),
+            topic=topic,
             centroid=_cluster_centroid(members),
             members=list(members),
         )
@@ -220,11 +360,23 @@ def _is_redundant(term: str, existing_terms: list[str]) -> bool:
     return False
 
 
-def _extract_keywords(texts, top_k: int = 4) -> list[str]:
+def _extract_keywords(
+    texts,
+    top_k: int = 4,
+    preferred_terms: tuple[str, ...] = (),
+) -> list[str]:
     texts = [t or "" for t in texts]
     selected: list[str] = []
 
-    # 先认领域词。这个房间里的"电路板/工作台/充电器"比通用 n-gram
+    # 先放当前主题域的锚点词，避免“电量”这类顺带出现的词把场景词
+    # 挤到第 4 位之后。
+    for term in preferred_terms:
+        if any(term in text for text in texts) and not _is_redundant(term, selected):
+            selected.append(term)
+            if len(selected) >= top_k:
+                return selected
+
+    # 再认领域词。这个房间里的"电路板/工作台/充电器"比通用 n-gram
     # 更能说明主题，也不会切出"些电路板"这种半截词。
     domain_counts: Counter[str] = Counter()
     for text in texts:

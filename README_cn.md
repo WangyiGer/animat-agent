@@ -283,7 +283,7 @@ animat-agent/
 └── LICENSE
 ```
 
-> 测试基线：`python -m pytest tests -q` 当前为 **69 passed**。`tests/scenarios/` 覆盖电量生命周期、混合情感、自发行为与记忆检索三类场景；这些场景测试不依赖 MQTT/Redis/LLM，可在几秒内跑完。
+> 测试基线：`python -m pytest tests -q` 当前为 **71 passed**。`tests/scenarios/` 覆盖电量生命周期、混合情感、自发行为与记忆检索三类场景；这些场景测试不依赖 MQTT/Redis/LLM，可在几秒内跑完。
 
 > 实现状态：Phase 1 / 2 / 3 / 4 / 5 已集成到运行中的 agent；Phase 2（AttentionModulator）已接入
 > `stream_cortex.py`（每轮自发思维都计算 logit bias 并传入推理），与 v0.1 稳态文本调制并存。
