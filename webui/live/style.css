@@ -2689,6 +2689,21 @@ body.continuous-on .mic:not(.listening):not(.transcribing) {
   background: rgba(79, 240, 200, .12);
   color: var(--accent);
 }
+.memory-drawer-themes {
+  flex: none;
+  margin-top: 6px;
+  padding: 0 18px 4px;
+  gap: 5px;
+}
+.memory-drawer-themes .memory-emotion {
+  border-color: rgba(148, 132, 255, .24);
+  background: rgba(148, 132, 255, .07);
+}
+.memory-drawer-themes .memory-emotion.active {
+  border-color: rgba(148, 132, 255, .58);
+  background: rgba(148, 132, 255, .16);
+  color: #c9c1ff;
+}
 .memory-empty {
   max-width: 360px;
   margin: 22px auto;

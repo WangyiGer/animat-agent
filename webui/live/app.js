@@ -63,6 +63,7 @@
     memoryDrawerSearch: $("memoryDrawerSearch"),
     memoryDrawerSearchClear: $("memoryDrawerSearchClear"),
     memoryDrawerEmotions: $("memoryDrawerEmotions"),
+    memoryDrawerThemes: $("memoryDrawerThemes"),
     memoryDrawerSort: $("memoryDrawerSort"),
     memoryDrawerExport: $("memoryDrawerExport"),
   };
@@ -131,6 +132,7 @@
   let memoryDrawerController = null;
   let memoryDrawerQuery = "";
   let memoryDrawerEmotion = "";
+  let memoryDrawerTheme = "";
   let memoryDrawerSort = "time";
   let memoryDrawerLoaded = false;
   let memoryExportBusy = false;
@@ -473,6 +475,48 @@
     els.memoryDrawerEmotions.replaceChildren(...chips);
   }
 
+  function renderMemoryThemeChips(payload) {
+    if (!els.memoryDrawerThemes) return;
+    if (memoryDrawerMode !== "global") {
+      els.memoryDrawerThemes.hidden = true;
+      els.memoryDrawerThemes.replaceChildren();
+      return;
+    }
+    els.memoryDrawerThemes.hidden = false;
+    const facets = Array.isArray(payload.themes) ? payload.themes.slice() : [];
+    if (memoryDrawerTheme && !facets.some((facet) => facet.topic === memoryDrawerTheme)) {
+      facets.unshift({
+        topic: memoryDrawerTheme,
+        label: payload.theme_label || memoryDrawerTheme,
+        count: 0,
+      });
+    }
+    const total = Number(payload.theme_total);
+    const allCount = Number.isFinite(total) ? total : (Number(payload.query_total) || 0);
+    const makeChip = (topic, label, count) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = topic === memoryDrawerTheme ? "memory-emotion active" : "memory-emotion";
+      button.setAttribute("aria-pressed", String(topic === memoryDrawerTheme));
+      button.textContent = `${label} ${count}`;
+      button.addEventListener("click", () => {
+        if (memoryDrawerTheme === topic) return;
+        memoryDrawerTheme = topic;
+        reloadMemoryDrawer();
+      });
+      return button;
+    };
+    const chips = [makeChip("", "全部主题", allCount)];
+    for (const facet of facets) {
+      chips.push(makeChip(
+        String(facet.topic || ""),
+        String(facet.label || facet.topic || ""),
+        Number(facet.count) || 0,
+      ));
+    }
+    els.memoryDrawerThemes.replaceChildren(...chips);
+  }
+
   function renderMemoryEmpty(payload) {
     const box = document.createElement("div");
     box.className = "memory-empty";
@@ -496,6 +540,7 @@
       reset.addEventListener("click", () => {
         memoryDrawerQuery = "";
         memoryDrawerEmotion = "";
+        memoryDrawerTheme = "";
         memoryDrawerSort = "time";
         if (els.memoryDrawerSearch) els.memoryDrawerSearch.value = "";
         updateMemorySearchClear();
@@ -647,6 +692,7 @@
       const params = new URLSearchParams({ limit: "20", offset: String(offset) });
       if (memoryDrawerQuery) params.set("q", memoryDrawerQuery);
       if (memoryDrawerEmotion) params.set("emotion", memoryDrawerEmotion);
+      if (memoryDrawerTheme && memoryDrawerMode === "global") params.set("theme", memoryDrawerTheme);
       if (memoryDrawerSort === "relevance" && memoryDrawerQuery) params.set("sort", "relevance");
       const endpoint = memoryDrawerMode === "global"
         ? `/api/memory/search?${params.toString()}`
@@ -696,6 +742,7 @@
         els.memoryDrawerSub.textContent = `${titleTotal}${payload.hidden ? " · 已隐藏" : ""}`;
       }
       renderMemoryEmotionChips(payload);
+      renderMemoryThemeChips(payload);
       memoryDrawerSort = payload.sort === "relevance" ? "relevance" : "time";
       updateMemorySortControl();
       if (els.memoryDrawerStatus) {
@@ -735,6 +782,7 @@
       const params = new URLSearchParams();
       if (memoryDrawerQuery) params.set("q", memoryDrawerQuery);
       if (memoryDrawerEmotion) params.set("emotion", memoryDrawerEmotion);
+      if (memoryDrawerTheme && memoryDrawerMode === "global") params.set("theme", memoryDrawerTheme);
       if (memoryDrawerSort === "relevance" && memoryDrawerQuery) params.set("sort", "relevance");
       const endpoint = memoryDrawerMode === "global"
         ? `/api/memory/search/export?${params.toString()}`
@@ -790,6 +838,7 @@
     memoryDrawerTotal = Number(theme.count) || 0;
     memoryDrawerQuery = "";
     memoryDrawerEmotion = "";
+    memoryDrawerTheme = "";
     memoryDrawerSort = "time";
     memoryDrawerLoaded = false;
     if (els.memoryDrawerSearch) els.memoryDrawerSearch.value = "";
@@ -797,6 +846,10 @@
     updateMemorySortControl();
     updateMemoryExportState();
     if (els.memoryDrawerEmotions) els.memoryDrawerEmotions.replaceChildren();
+    if (els.memoryDrawerThemes) {
+      els.memoryDrawerThemes.hidden = true;
+      els.memoryDrawerThemes.replaceChildren();
+    }
     els.memoryOverlay.hidden = false;
     els.memoryDrawerList.replaceChildren();
     if (els.memoryDrawerTitle) els.memoryDrawerTitle.textContent = theme.label || "主题记忆";
@@ -828,6 +881,7 @@
     memoryDrawerTotal = 0;
     memoryDrawerQuery = "";
     memoryDrawerEmotion = "";
+    memoryDrawerTheme = "";
     memoryDrawerSort = "time";
     memoryDrawerLoaded = false;
     if (els.memoryDrawerSearch) els.memoryDrawerSearch.value = "";
@@ -835,6 +889,10 @@
     updateMemorySortControl();
     updateMemoryExportState();
     if (els.memoryDrawerEmotions) els.memoryDrawerEmotions.replaceChildren();
+    if (els.memoryDrawerThemes) {
+      els.memoryDrawerThemes.hidden = false;
+      els.memoryDrawerThemes.replaceChildren();
+    }
     els.memoryOverlay.hidden = false;
     els.memoryDrawerList.replaceChildren();
     if (els.memoryDrawerTitle) els.memoryDrawerTitle.textContent = "全部记忆";

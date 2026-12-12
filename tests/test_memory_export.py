@@ -74,3 +74,16 @@ def test_global_export_marks_each_memorys_theme():
     )
     assert text.startswith("# 全部记忆 · 长期记忆")
     assert "· 工作台与电路板" in text
+
+
+def test_global_export_records_the_selected_theme_filter():
+    text = render_memory_markdown(
+        topic="all",
+        label="全部记忆",
+        items=ITEMS[:1],
+        query="电路",
+        theme_filter="工作台与电路板",
+        all_total=364,
+    )
+    assert "- 主题筛选：工作台与电路板" in text
+    assert "- 搜索词：电路" in text

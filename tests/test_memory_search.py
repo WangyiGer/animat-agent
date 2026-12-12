@@ -1,15 +1,17 @@
 from animat.memory_search import (
     emotion_facets,
     filter_memory_items,
+    filter_memory_items_by_theme,
     normalize_query,
     rank_memory_items,
+    theme_facets,
 )
 
 
 ITEMS = [
-    {"id": 1, "summary": "在工作台焊电路板", "text": "焊台灯亮着", "emotion": "PANIC", "category": "work"},
-    {"id": 2, "summary": "翻开一本书", "text": "书架第二层", "emotion": "SEEKING", "category": "read"},
-    {"id": 3, "summary": "充电器指示灯变绿", "text": "电量回到 82%", "emotion": "PANIC", "category": "power"},
+    {"id": 1, "summary": "在工作台焊电路板", "text": "焊台灯亮着", "emotion": "PANIC", "category": "work", "topic": "workbench", "theme_label": "工作台与电路板"},
+    {"id": 2, "summary": "翻开一本书", "text": "书架第二层", "emotion": "SEEKING", "category": "read", "topic": "bookshelf", "theme_label": "书架与阅读"},
+    {"id": 3, "summary": "充电器指示灯变绿", "text": "电量回到 82%", "emotion": "PANIC", "category": "power", "topic": "power", "theme_label": "充电器与电量"},
 ]
 
 
@@ -64,3 +66,17 @@ def test_rank_uses_newest_as_tie_breaker():
 
 def test_rank_without_query_keeps_input_order():
     assert rank_memory_items(ITEMS, "") == ITEMS
+
+
+def test_filter_by_theme_keeps_only_that_topic():
+    assert [item["id"] for item in filter_memory_items_by_theme(ITEMS, "workbench")] == [1]
+    assert filter_memory_items_by_theme(ITEMS, "missing") == []
+    assert filter_memory_items_by_theme(ITEMS, "") == ITEMS
+
+
+def test_theme_facets_count_by_topic_with_labels():
+    items = [ITEMS[0], {**ITEMS[0], "id": 4}, ITEMS[1]]
+    assert theme_facets(items) == [
+        {"topic": "workbench", "label": "工作台与电路板", "count": 2},
+        {"topic": "bookshelf", "label": "书架与阅读", "count": 1},
+    ]

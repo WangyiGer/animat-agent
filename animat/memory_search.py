@@ -57,6 +57,34 @@ def emotion_facets(items: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
     ]
 
 
+def filter_memory_items_by_theme(
+    items: Iterable[Mapping[str, Any]],
+    theme: str = "",
+) -> list[Mapping[str, Any]]:
+    """Keep only memories belonging to one theme; an empty theme means all."""
+    expected = str(theme or "").strip()
+    if not expected:
+        return list(items)
+    return [item for item in items if str(item.get("topic") or "") == expected]
+
+
+def theme_facets(items: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """Count themes by memory volume, highest first, with a stable tie-breaker."""
+    labels: dict[str, str] = {}
+    counter: Counter[str] = Counter()
+    for item in items:
+        topic = str(item.get("topic") or "").strip()
+        if not topic:
+            continue
+        counter[topic] += 1
+        if topic not in labels:
+            labels[topic] = " ".join(str(item.get("theme_label") or topic).split())
+    return [
+        {"topic": topic, "label": labels[topic], "count": count}
+        for topic, count in sorted(counter.items(), key=lambda pair: (-pair[1], pair[0]))
+    ]
+
+
 def _term_score(item: Mapping[str, Any], terms: list[str]) -> int:
     summary = str(item.get("summary") or "").casefold()
     text = str(item.get("text") or "").casefold()

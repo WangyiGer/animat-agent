@@ -719,6 +719,44 @@ def _filter_memory_theme_members(
     return filtered, len(query_matches), facets
 
 
+def _filter_global_memory_items(
+    all_items: list[dict],
+    *,
+    query: str,
+    emotion: str,
+    sort: str,
+    theme: str,
+) -> tuple[list[dict], int, int, list[dict], list[dict], str]:
+    """Apply query/emotion/theme filters to the merged global memory list."""
+    if str(AGENT_ROOT) not in sys.path:
+        sys.path.insert(0, str(AGENT_ROOT))
+    from animat.memory_search import (
+        emotion_facets,
+        filter_memory_items,
+        filter_memory_items_by_theme,
+        rank_memory_items,
+        theme_facets,
+    )
+
+    query_matches = filter_memory_items(all_items, query=query)
+    theme_scope = filter_memory_items_by_theme(query_matches, theme)
+    emotions = emotion_facets(theme_scope)
+    emotion_matches = filter_memory_items(query_matches, emotion=emotion)
+    themes = theme_facets(emotion_matches)
+    filtered = filter_memory_items_by_theme(emotion_matches, theme)
+    if sort == "relevance" and query:
+        filtered = rank_memory_items(filtered, query)
+    theme_label = theme
+    for item in all_items:
+        if str(item.get("topic") or "") != theme:
+            continue
+        candidate = " ".join(str(item.get("theme_label") or "").split())
+        if candidate:
+            theme_label = candidate
+            break
+    return filtered, len(theme_scope), len(emotion_matches), emotions, themes, theme_label
+
+
 async def api_memory_themes(_: web.Request) -> web.Response:
     """Small, cached view of long-term themes for the LIVE page."""
     _cancel_page_shutdown()
@@ -842,6 +880,13 @@ def _parse_memory_stream_pagination(request: web.Request) -> tuple[int, int, str
     if offset < 0 or offset > 10000:
         return 0, 0, "offset 超出范围"
     return limit, offset, None
+
+
+def _parse_memory_theme_filter(request: web.Request) -> tuple[str, str | None]:
+    theme = (request.query.get("theme", "") or "").strip()
+    if theme and not re.fullmatch(r"[a-z_]{1,32}", theme):
+        return "", "非法的主题筛选值"
+    return theme, None
 
 
 async def api_memory_theme_memories(request: web.Request) -> web.Response:
@@ -992,9 +1037,10 @@ async def _get_global_memory_items() -> tuple[list[dict], int]:
             continue
         for item in payload["items"]:
             memory_id = item.get("id")
-            if memory_id in seen:
-                continue
-            seen.add(memory_id)
+            if memory_id is not None:
+                if memory_id in seen:
+                    continue
+                seen.add(memory_id)
             items.append({
                 **item,
                 "topic": payload["topic"],
@@ -1015,17 +1061,21 @@ async def api_memory_search(request: web.Request) -> web.Response:
     query, emotion, sort, error = _parse_memory_stream_filters(request)
     if error:
         return web.json_response({"error": error}, status=400)
+    theme, theme_error = _parse_memory_theme_filter(request)
+    if theme_error:
+        return web.json_response({"error": theme_error}, status=400)
 
     try:
         all_items, all_total = await _get_global_memory_items()
     except Exception:
         log.warning("global memory search failed", exc_info=True)
         return web.json_response({"error": "全局记忆读取失败"}, status=500)
-    items, query_total, emotions = _filter_memory_theme_members(
-        {"items": all_items, "total": all_total},
+    items, query_total, theme_total, emotions, themes, theme_label = _filter_global_memory_items(
+        all_items,
         query=query,
         emotion=emotion,
         sort=sort,
+        theme=theme,
     )
     total = len(items)
     page = items[offset : offset + limit]
@@ -1036,13 +1086,17 @@ async def api_memory_search(request: web.Request) -> web.Response:
         "total": total,
         "all_total": all_total,
         "query_total": query_total,
+        "theme_total": theme_total,
         "offset": offset,
         "limit": limit,
         "q": query,
         "emotion": emotion,
+        "theme": theme,
+        "theme_label": theme_label,
         "sort": sort,
-        "has_filters": bool(query or emotion),
+        "has_filters": bool(query or emotion or theme),
         "emotions": emotions,
+        "themes": themes,
         "items": page,
         "has_more": offset + len(page) < total,
     })
@@ -1056,17 +1110,21 @@ async def api_memory_search_export(request: web.Request) -> web.Response:
     query, emotion, sort, error = _parse_memory_stream_filters(request)
     if error:
         return web.json_response({"error": error}, status=400)
+    theme, theme_error = _parse_memory_theme_filter(request)
+    if theme_error:
+        return web.json_response({"error": theme_error}, status=400)
 
     try:
         all_items, all_total = await _get_global_memory_items()
     except Exception:
         log.warning("global memory export failed", exc_info=True)
         return web.json_response({"error": "全局记忆读取失败"}, status=500)
-    items, _, _ = _filter_memory_theme_members(
-        {"items": all_items, "total": all_total},
+    items, _, _, _, _, theme_label = _filter_global_memory_items(
+        all_items,
         query=query,
         emotion=emotion,
         sort=sort,
+        theme=theme,
     )
     if str(AGENT_ROOT) not in sys.path:
         sys.path.insert(0, str(AGENT_ROOT))
@@ -1078,6 +1136,7 @@ async def api_memory_search_export(request: web.Request) -> web.Response:
         items=items,
         query=query,
         emotion=emotion,
+        theme_filter=theme_label if theme else "",
         sort=sort,
         all_total=all_total,
     )
