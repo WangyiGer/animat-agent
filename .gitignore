@@ -1,0 +1,24 @@
+.DS_Store
+*.pyc*
+__pycache__/
+*.log
+.venv/
+.vscode/
+data/
+webui/live/cache/
+
+sandbox
+
+# env
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+.env.development
+.env.test
+
+# uv
+uv.lock
+webui/live/assets/*.bak-*
+*.bak-*

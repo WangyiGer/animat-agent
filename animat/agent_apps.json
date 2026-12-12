@@ -1,0 +1,100 @@
+{
+  "_comment": "数字生命可以操作的本机软件白名单。模型只能在这里挑，编不出别的路径。新增软件只需追加一条。",
+  "allowed_task_dirs": [
+    "E:\\NLB",
+    "C:\\NLB-work"
+  ],
+  "_ui_comment": "可以用 UI 自动化（不截屏、不抢焦点）去点按的软件。填进程名，留空则关掉界面操作。",
+  "ui_allow": [
+    "Agent HUD.exe",
+    "MiniMax Code.exe",
+    "OpenCode.exe",
+    "StepCode.exe",
+    "Code.exe",
+    "ZCode.exe",
+    "Trae CN.exe",
+    "notepad.exe"
+  ],
+  "apps": [
+    {
+      "id": "notepad",
+      "label": "记事本",
+      "exe": "C:\\Windows\\System32\\notepad.exe",
+      "workdir": "C:\\Users\\WYG",
+      "image": "Notepad.exe",
+      "kind": "gui",
+      "note": "系统记事本。界面操作的最小验证靶子，也方便随手记东西"
+    },
+    {
+      "id": "agent_hud",
+      "label": "Agent HUD",
+      "exe": "D:\\dsh\\AgentHUD\\Agent HUD.exe",
+      "workdir": "D:\\dsh\\AgentHUD",
+      "image": "Agent HUD.exe",
+      "kind": "gui",
+      "note": "Agent 运行状态看板"
+    },
+    {
+      "id": "minimax_code",
+      "label": "MiniMax Code",
+      "exe": "D:\\software\\Minimax\\MiniMax Code\\MiniMax Code.exe",
+      "workdir": "D:\\software\\Minimax\\MiniMax Code",
+      "image": "MiniMax Code.exe",
+      "kind": "gui",
+      "note": "MiniMax 的编码 agent"
+    },
+    {
+      "id": "opencode",
+      "label": "OpenCode",
+      "exe": "C:\\Users\\WYG\\AppData\\Local\\Programs\\ai.opencode.desktop\\OpenCode.exe",
+      "workdir": "C:\\Users\\WYG\\AppData\\Local\\Programs\\ai.opencode.desktop",
+      "image": "OpenCode.exe",
+      "kind": "both",
+      "note": "带命令行的编码 agent，可以让它按一句话直接干活",
+      "cli": {
+        "exe": "C:\\Users\\WYG\\AppData\\Local\\Programs\\ai.opencode.desktop\\resources\\opencode-cli.exe",
+        "args": ["run", "--format", "json", "{prompt}"],
+        "timeout_sec": 150,
+        "parser": "opencode-json"
+      }
+    },
+    {
+      "id": "stepcode",
+      "label": "StepCode",
+      "exe": "D:\\software\\StepCode\\StepCode.exe",
+      "workdir": "D:\\software\\StepCode",
+      "image": "StepCode.exe",
+      "kind": "gui",
+      "note": "阶跃的编码 agent"
+    },
+    {
+      "id": "vscode",
+      "label": "VS Code",
+      "exe": "D:\\软件开发\\VSCode\\Code.exe",
+      "workdir": "D:\\软件开发\\VSCode",
+      "image": "Code.exe",
+      "kind": "gui",
+      "note": "编辑器，可以打开指定目录",
+      "open_args": ["--new-window", "{path}"]
+    },
+    {
+      "id": "zcode",
+      "label": "ZCode",
+      "exe": "D:\\软件\\Zcode\\ZCode.exe",
+      "workdir": "D:\\软件\\Zcode",
+      "image": "ZCode.exe",
+      "kind": "gui",
+      "note": "智谱的编码 agent"
+    },
+    {
+      "id": "trae",
+      "label": "TRAE CN",
+      "exe": "D:\\develop\\Trae CN\\Trae CN.exe",
+      "workdir": "D:\\develop\\Trae CN",
+      "image": "Trae CN.exe",
+      "kind": "gui",
+      "note": "TRAE 国内版",
+      "open_args": ["{path}"]
+    }
+  ]
+}

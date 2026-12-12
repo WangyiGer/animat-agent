@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ANIMAT · 活着</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='28' fill='%23070b12' stroke='%234ff0c8' stroke-width='3'/%3E%3Ccircle cx='24' cy='28' r='4' fill='%234ff0c8'/%3E%3Ccircle cx='40' cy='28' r='4' fill='%234ff0c8'/%3E%3C/svg%3E" />
+<link rel="stylesheet" href="/static/style.css?v=20261212zg" />
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">ANIMAT<span>LIVE</span></div>
+    <div class="topbar-right">
+      <button id="mechBtn" class="mech-btn" type="button"><i></i>机制流转</button>
+      <button id="neuroBtn" class="mech-btn neuro" type="button"><i></i>神经信号</button>
+      <span id="pcBusy" class="pc-busy" hidden><i></i><span id="pcBusyText">正在操作…</span><button id="pcStop" class="pc-stop" type="button" hidden title="停下正在跑的任务">停下</button></span>
+      <div class="conn"><i id="dot"></i><span id="connText">连接中…</span></div>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="stage">
+      <div class="panel-title">身体 <span class="hint">LIVE BODY</span></div>
+
+      <div class="avatar-scene" id="avatarScene">
+        <div class="avatar-bg"><i class="grid"></i><i class="glow"></i><i class="scan"></i><i class="dust"></i></div>
+        <canvas id="avatarCanvas"></canvas>
+        <div class="avatar-fallback" id="avatarFallback" hidden>
+          <div class="fallback-figure" aria-hidden="true"></div>
+          <b>她暂时没有出现在画面里</b>
+          <span>模型或显卡初始化失败了。可以重试一次；如果还是空白，刷新页面即可。</span>
+          <button id="avatarRetry" type="button">重新唤醒她</button>
+        </div>
+        <div class="avatar-loading" id="avatarLoading">正在唤醒她… 0%</div>
+
+        <div class="avatar-hud">
+          <div class="battery-ring" id="batteryRing">
+            <div class="battery-inner">
+              <div class="battery-num"><span id="batteryVal">--</span><small>%</small></div>
+              <em id="chargeTag">电量</em>
+            </div>
+          </div>
+          <div class="hud-stats">
+            <div class="hud-row"><span>体温</span><b id="tempVal">--</b><em>°C</em></div>
+            <div class="hud-row"><span>倾角</span><b id="tiltVal">--</b><em>°</em></div>
+            <div class="hud-row"><span>状态</span><b id="modeVal">待机</b></div>
+          </div>
+        </div>
+
+        <div class="avatar-mood"><span class="emotion" id="emotionBadge">平静</span></div>
+        <div class="avatar-name"><b>ANIMAT</b><span id="avatarForm">写实形态</span><i>在线</i><button class="avatar-switch" id="avatarSwitch" type="button">换成少女</button></div>
+        <div class="avatar-tip">看着她的眼睛 · 对她说句话</div>
+        <div class="avatar-credit" id="avatarCredit">写实形象 Ember / VTubeMe · CC BY 4.0</div>
+      </div>
+
+      <div class="vitals">
+        <div class="panel-title">
+          <span>内在状态</span>
+          <span class="hint">实时生成</span>
+          <button class="vitals-toggle" id="vitalsToggle" type="button" aria-expanded="false" aria-controls="vitals">数据</button>
+        </div>
+        <p class="vitals-story" id="vitalsStory">正在感知内在状态…</p>
+        <div id="vitals" hidden></div>
+        <div class="presence" id="presence" hidden>
+          <span class="presence-tag"><i aria-hidden="true"></i>她注意到</span>
+          <span id="presenceText">你正在用某个软件</span>
+        </div>
+        <div class="memory-themes" id="memoryThemes" hidden>
+          <div class="memory-head">
+            <span>长期记忆</span>
+            <em id="memoryMeta">每 30 分钟整理一次</em>
+          </div>
+          <div class="memory-list" id="memoryThemeList"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="stream">
+      <div class="panel-title">意识流 <span id="thoughtCount" class="hint">0</span></div>
+      <div class="stream-weather">
+        <div class="weather-copy">
+          <span>此刻的内在天气</span>
+          <b id="streamMood">平静</b>
+        </div>
+        <div class="weather-orb" aria-hidden="true"><i></i></div>
+      </div>
+      <div id="thoughts" class="thoughts">
+        <div class="empty" role="status" aria-live="polite">
+          <span class="empty-pulse" aria-hidden="true"><i></i></span>
+          <b>她正在醒来</b>
+          <small>第一句话还在形成，稍等一下。</small>
+        </div>
+      </div>
+      <div class="stream-next" id="streamNext"><i></i><span id="streamNextText">下一个念头正在形成</span>
+        <button id="streamJump" class="stream-jump" type="button" hidden>回到最新 <span aria-hidden="true">↓</span></button>
+      </div>
+
+      <div class="speech">
+        <div class="who"><i></i>她说<em>最近一句</em></div>
+        <div class="bubble" id="speechText" aria-live="polite">还没开口。</div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="dock">
+    <div id="pcAsk" class="pc-ask" hidden role="alertdialog" aria-live="polite" aria-labelledby="pcAskTitle">
+      <div class="pc-ask-main">
+        <span class="pc-ask-tag">要我动手吗</span>
+        <b id="pcAskTitle">—</b>
+        <span id="pcAskDetail"></span>
+      </div>
+      <div class="pc-ask-actions">
+        <button id="pcAskAllow" class="pc-allow" type="button">允许</button>
+        <button id="pcAskAllowTask" class="pc-allow-task" type="button" hidden>这个软件 5 分钟内都允许</button>
+        <button id="pcAskDeny" class="pc-deny" type="button">不用了</button>
+      </div>
+    </div>
+    <div class="chatbar">
+      <button id="mic" class="mic" type="button" title="点击开始/停止语音输入" aria-label="开始语音输入">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+          <path d="M12 3.4a3.2 3.2 0 0 1 3.2 3.2v4.7a3.2 3.2 0 0 1-6.4 0V6.6A3.2 3.2 0 0 1 12 3.4Z" fill="none" stroke="currentColor" stroke-width="1.6"/>
+          <path d="M5.6 11.1a6.4 6.4 0 0 0 12.8 0M12 17.5v3.1M9.1 20.6h5.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+        </svg>
+      </button>
+      <label class="tts continuous" title="连续对话：她说完会自动接着听；她说话时你直接开口也能打断">
+        <input type="checkbox" id="continuousToggle" />
+        <span>连续对话</span>
+      </label>
+      <input id="sayInput" autocomplete="off" placeholder="说点什么，或按麦克风…" />
+      <button id="send" class="send" type="button">
+        <span>发送</span>
+        <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false">
+          <path d="M4 12h14.5M13 6.5 18.5 12 13 17.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+      <label class="tts"><input type="checkbox" id="ttsToggle" checked /> <span>朗读</span></label>
+      <span class="voice-cluster">
+        <label class="tts voice-pick">声音
+          <select id="voiceSelect" title="Edge 神经网络声音"></select>
+        </label>
+        <button id="previewVoice" class="preview" type="button" title="试听当前音色">试听</button>
+      </span>
+    </div>
+    <div class="autonomy" id="autonomy" title="体征、环境和动作由当前状态实时生成，不提供手动调参">
+      <i></i>
+      <span>状态自动生成</span>
+      <em id="autonomyDetail">等待实时数据…</em>
+    </div>
+  </footer>
+  <div id="toast" class="toast"></div>
+</div>
+
+<div id="mechOverlay" class="mech-overlay" hidden>
+  <div id="mechShell" class="mech-shell">
+    <div class="mech-head">
+      <b><span id="mechTitle">机制流转</span> <em id="mechSub">自我意识 × 数字激素</em></b>
+      <button id="mechClose" class="mech-close" type="button">关闭 ×</button>
+    </div>
+    <div id="mechViewport" class="mech-viewport">
+      <iframe id="mechFrame" src="/static/assets/flow.html" title="自我意识 × 数字激素 · 动态流转" loading="lazy" data-view="mech"></iframe>
+    </div>
+  </div>
+</div>
+
+<script src="/static/assets/avatar.bundle.js?v=20261212a" defer></script>
+<script src="/static/app.js?v=20261212zg"></script>
+<script src="/static/assets/avatar-actions.js?v=20261212a" defer></script>
+<script src="/static/assets/avatar-look.js?v=20261212a" defer></script>
+<script>
+(() => {
+  const REAL = "/static/assets/realistic/ember-makeup.vrm?v=20261211a";
+  const ANIME = "/static/assets/vivi.vrm?v=20261211a";
+  const btn = document.getElementById("avatarSwitch");
+  const form = document.getElementById("avatarForm");
+  const credit = document.getElementById("avatarCredit");
+  if (!btn || !form) return;
+  const raw = new URLSearchParams(location.search).get("model") || "";
+  const isAnime = /vivi\.vrm/i.test(raw);
+  form.textContent = isAnime ? "少女形态" : "写实形态";
+  btn.textContent = isAnime ? "换成写实" : "换成少女";
+  if (credit) credit.hidden = isAnime;
+  btn.addEventListener("click", () => {
+    const params = new URLSearchParams(location.search);
+    params.set("model", isAnime ? REAL : ANIME);
+    location.search = params.toString();
+  });
+})();
+</script>
+<script>
+(() => {
+  const overlay = document.getElementById('mechOverlay');
+  const shell = document.getElementById('mechShell');
+  const viewport = document.getElementById('mechViewport');
+  const frame = document.getElementById('mechFrame');
+  const mechBtn = document.getElementById('mechBtn');
+  const neuroBtn = document.getElementById('neuroBtn');
+  const title = document.getElementById('mechTitle');
+  const sub = document.getElementById('mechSub');
+  const DW = 1440, DH = 900;
+  let scale = 1;
+
+  const views = {
+    mech: { src: '/static/assets/flow.html', title: '机制流转', sub: '自我意识 × 数字激素', label: '自我意识 × 数字激素 · 动态流转' },
+    neuro: { src: '/static/assets/neural.html?v=20261208i', title: '神经信号', sub: '大脑网络 × 信号流转', label: '神经信号流转 · 大脑网络' }
+  };
+
+  function fit() {
+    const maxW = Math.min(window.innerWidth - 40, 1500);
+    const maxH = window.innerHeight - 40;
+    scale = Math.min(maxW / DW, (maxH - 38) / DH, 1);
+    const w = Math.round(DW * scale), h = Math.round(DH * scale);
+    shell.style.width = w + 'px';
+    viewport.style.width = w + 'px';
+    viewport.style.height = h + 'px';
+    frame.style.transform = 'scale(' + scale + ')';
+  }
+  function open(kind) {
+    const v = views[kind] || views.mech;
+    title.textContent = v.title;
+    sub.textContent = v.sub;
+    frame.title = v.label;
+    if (frame.dataset.view !== kind) {
+      frame.dataset.view = kind;
+      frame.src = v.src;
+    }
+    overlay.hidden = false;
+    fit();
+    document.body.classList.add('mech-open');
+  }
+  function close() {
+    overlay.hidden = true;
+    document.body.classList.remove('mech-open');
+  }
+  mechBtn.addEventListener('click', () => open('mech'));
+  neuroBtn.addEventListener('click', () => open('neuro'));
+  document.getElementById('mechClose').addEventListener('click', close);
+  overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !overlay.hidden) close(); });
+  window.addEventListener('resize', () => { if (!overlay.hidden) fit(); });
+})();
+</script>
+</body>
+</html>
+
+
+
+
+
+

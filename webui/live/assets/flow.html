@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-canvas-width="1440" data-canvas-height="900" style="width:1440px;height:900px;">
+<head>
+<meta charset="UTF-8" />
+<title>ANIMAT · 机制流转</title>
+<style>
+  @font-face{
+    font-family:"Source Han Sans SC VF";
+    src:url("https://lf-flow-web-cdn.doubao.com/obj/flow-doubao/doubao/infinite-canvas/fonts/v1/source-han-sans-sc-vf/source-han-sans-sc-vf.otf") format("opentype");
+    font-weight:250 900;font-style:normal;font-display:swap;
+  }
+  :root{
+    --bg:#04070d; --panel:rgba(9,18,31,.94); --line:rgba(108,182,255,.14);
+    --mint:#4ff0c8; --mint-dim:rgba(79,240,200,.55); --blue:#6cb6ff;
+    --violet:#b28cff; --amber:#ffb454; --rose:#ff7d9c; --green:#73e6a4;
+    --text:#eaf6ff; --muted:#7f96af; --dim:#50657d;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:var(--bg)}
+  html{width:1440px;height:900px}
+  body{width:1440px;height:900px;overflow:hidden}
+  body{
+    font-family:"Source Han Sans SC VF","PingFang SC","Microsoft YaHei",sans-serif;
+    color:var(--text);
+    background:
+      radial-gradient(900px 600px at 20% 10%, rgba(40,120,150,.20), transparent 65%),
+      radial-gradient(800px 560px at 88% 90%, rgba(90,50,150,.15), transparent 65%),
+      radial-gradient(700px 460px at 60% 40%, rgba(30,90,100,.10), transparent 70%),
+      var(--bg);
+  }
+  body::before{
+    content:"";position:fixed;inset:0;pointer-events:none;
+    background-image:
+      linear-gradient(rgba(110,180,230,.035) 1px,transparent 1px),
+      linear-gradient(90deg,rgba(110,180,230,.035) 1px,transparent 1px);
+    background-size:56px 56px;
+    mask-image:radial-gradient(75% 70% at 50% 45%,#000 0%,transparent 88%);
+    -webkit-mask-image:radial-gradient(75% 70% at 50% 45%,#000 0%,transparent 88%);
+  }
+  [data-canvas-root]{position:relative;width:1440px;height:900px;overflow:hidden}
+  .masthead{position:absolute;left:28px;right:28px;top:22px;height:82px;display:flex;align-items:flex-start;justify-content:space-between;z-index:10}
+  .overline{font-size:10px;letter-spacing:.30em;color:var(--mint);font-weight:700}
+  .overline span{color:var(--dim);margin-left:10px;letter-spacing:.12em}
+  h1{margin:6px 0 4px;font-size:34px;line-height:1.12;letter-spacing:-.02em;font-weight:800}
+  h1 em{font-style:normal;color:var(--mint);text-shadow:0 0 28px rgba(79,240,200,.28)}
+  .sub{margin:0;font-size:11.5px;letter-spacing:.04em;color:var(--muted)}
+  .sub b{color:#b9d9ee;font-weight:500}
+  .top-right{display:flex;align-items:center;gap:12px;padding-top:4px}
+  .live-pill{display:flex;align-items:center;gap:8px;border:1px solid rgba(79,240,200,.22);background:rgba(79,240,200,.06);border-radius:999px;padding:7px 11px;font-size:9.5px;letter-spacing:.16em;color:var(--mint)}
+  .live-pill i{width:6px;height:6px;border-radius:50%;background:var(--mint);box-shadow:0 0 12px var(--mint);animation:blink 1.5s infinite}
+  .live-pill b{font-weight:500;color:#89a5ba;letter-spacing:.06em}
+  .btn{border:1px solid rgba(108,182,255,.20);background:rgba(12,24,40,.8);color:#cfe7f5;border-radius:8px;padding:7px 10px;font-size:10px;cursor:pointer;letter-spacing:.05em;font-family:inherit}
+  .btn:hover{border-color:rgba(79,240,200,.45);color:#fff}
+  .btn.on{border-color:rgba(79,240,200,.55);background:rgba(79,240,200,.10);color:var(--mint)}
+  .speed{display:flex;gap:4px;padding:3px;border:1px solid rgba(108,182,255,.14);border-radius:9px;background:rgba(8,16,28,.7)}
+
+  .stage{position:absolute;left:24px;top:112px;width:860px;height:764px;border:1px solid var(--line);border-radius:20px;background:linear-gradient(160deg,rgba(13,26,43,.93),rgba(5,11,20,.97));box-shadow:0 26px 70px rgba(0,0,0,.46),inset 0 1px 0 rgba(160,220,255,.05);padding:17px 18px;overflow:hidden}
+  .stage:before{content:"";position:absolute;inset:0;border-radius:20px;pointer-events:none;background:radial-gradient(420px 300px at 50% 48%,rgba(79,240,200,.06),transparent 70%)}
+  .stage-head{position:relative;z-index:2;display:flex;justify-content:space-between;align-items:center;font-size:9px;letter-spacing:.22em;color:var(--dim)}
+  .stage-head b{font-weight:500;color:#87a2b8;letter-spacing:.08em}
+  .stage-head .lhs{display:flex;align-items:center;gap:8px;color:var(--mint);font-weight:700}
+  .stage-head .lhs i{width:6px;height:6px;border-radius:50%;background:var(--mint);box-shadow:0 0 10px var(--mint)}
+  .flow-shell{position:relative;width:824px;height:650px;margin:2px auto 0}
+  .flow-shell:before{content:"";position:absolute;inset:54px 88px;border:1px dashed rgba(108,182,255,.10);border-radius:50%;pointer-events:none}
+  .flow-shell:after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(300px 240px at 50% 50%,rgba(79,240,200,.05),transparent 70%)}
+  .orbit-svg{position:absolute;inset:0;width:824px;height:650px;overflow:visible;z-index:1}
+  .particle{position:absolute;left:0;top:0;width:6px;height:6px;border-radius:50%;background:#d9fff7;box-shadow:0 0 10px #4ff0c8,0 0 22px rgba(79,240,200,.75);pointer-events:none;z-index:6;will-change:transform}
+  .particle.lead{width:11px;height:11px;background:#fff;box-shadow:0 0 12px #fff,0 0 30px #4ff0c8,0 0 50px rgba(79,240,200,.55)}
+  .node{position:absolute;width:190px;height:78px;border:1px solid rgba(108,182,255,.17);background:linear-gradient(155deg,rgba(14,29,47,.97),rgba(7,14,25,.97));border-radius:13px;padding:11px 12px 10px 14px;z-index:7;transition:border-color .35s,box-shadow .35s,transform .35s;cursor:default;overflow:hidden}
+  .node:before{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;background:rgba(79,240,200,.25)}
+  .node .nno{position:absolute;right:9px;top:8px;font-size:9px;letter-spacing:.1em;color:#4e6b80;font-weight:600}
+  .node b{display:block;font-size:13.5px;font-weight:700;letter-spacing:.02em;color:#e9f7ff;margin-bottom:4px;padding-right:22px}
+  .node small{display:block;font-size:9.5px;line-height:1.45;color:#7891a8;letter-spacing:.02em}
+  .node .ntag{display:inline-block;margin-top:5px;font-size:8px;color:#8fa8bc;border:1px solid rgba(108,182,255,.14);border-radius:4px;padding:1px 5px;background:rgba(108,182,255,.05)}
+  .node.active{border-color:rgba(79,240,200,.62);box-shadow:0 0 0 1px rgba(79,240,200,.10),0 0 28px rgba(79,240,200,.16),inset 0 0 22px rgba(79,240,200,.06);transform:scale(1.035)}
+  .node.active:before{width:3px;background:var(--mint);box-shadow:0 0 12px var(--mint)}
+  .node.active .nno{color:var(--mint)}
+  .node.active b{color:#fff}
+  .node.active small{color:#b3cfdf}
+
+  .core{position:absolute;left:282px;top:250px;width:260px;height:180px;border:1px solid rgba(79,240,200,.26);border-radius:50%;background:radial-gradient(circle at 50% 45%,rgba(79,240,200,.12),rgba(7,18,27,.95) 62%,rgba(4,10,17,.98));box-shadow:0 0 50px rgba(79,240,200,.14),inset 0 0 40px rgba(79,240,200,.06);z-index:8;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+  .core:before,.core:after{content:"";position:absolute;border-radius:50%;border:1px dashed rgba(79,240,200,.26);pointer-events:none}
+  .core:before{inset:-16px;animation:spin 26s linear infinite}
+  .core:after{inset:-34px;border-color:rgba(108,182,255,.12);animation:spin 38s linear infinite reverse}
+  .core-kicker{font-size:8px;letter-spacing:.30em;color:#6693a1;margin-bottom:6px}
+  .core-title{font-size:23px;letter-spacing:.20em;font-weight:800;color:#e9fffb;text-shadow:0 0 20px rgba(79,240,200,.35);padding-left:.2em}
+  .core-phase{margin-top:7px;font-size:10px;letter-spacing:.10em;color:var(--mint);min-height:14px}
+  .core-sub{margin-top:5px;font-size:8.5px;letter-spacing:.05em;color:#6f8fa4}
+  .core-pulse{position:absolute;width:7px;height:7px;border-radius:50%;background:#fff;box-shadow:0 0 10px #fff,0 0 22px var(--mint);bottom:25px;animation:pulse 1.8s infinite}
+
+  .formula{position:relative;z-index:2;display:flex;align-items:center;gap:14px;margin-top:1px;padding:6px 12px;border:1px solid rgba(79,240,200,.13);background:rgba(79,240,200,.035);border-radius:8px;white-space:nowrap}
+  .formula span{font-size:7.5px;letter-spacing:.16em;color:#5f8c94}
+  .formula div{font-size:9px;letter-spacing:0;color:#abd9dc;line-height:1.4}
+  .formula sub{font-size:6.5px}
+  .formula b{color:var(--mint);font-weight:500}
+  .stage-foot{position:relative;z-index:2;display:flex;justify-content:space-between;align-items:center;border-top:1px solid rgba(108,182,255,.10);margin-top:4px;padding-top:8px;font-size:8.5px;letter-spacing:.08em;color:#5c758a}
+  .stage-foot b{font-weight:500;color:#9bb7c9}
+
+  .side{position:absolute;left:908px;top:112px;width:508px;height:764px;border:1px solid var(--line);border-radius:20px;background:linear-gradient(160deg,rgba(13,26,43,.94),rgba(5,11,20,.98));box-shadow:0 26px 70px rgba(0,0,0,.46),inset 0 1px 0 rgba(160,220,255,.05);padding:18px 20px;overflow:hidden}
+  .side:before{content:"";position:absolute;inset:0;border-radius:20px;pointer-events:none;background:radial-gradient(360px 220px at 70% 0%,rgba(178,140,255,.09),transparent 70%)}
+  .panel-head{position:relative;z-index:2;display:flex;align-items:center;gap:8px;font-size:9px;letter-spacing:.22em;color:#6f8a9f;border-bottom:1px solid rgba(108,182,255,.10);padding-bottom:10px}
+  .panel-head .live-dot{width:6px;height:6px;border-radius:50%;background:var(--mint);box-shadow:0 0 10px var(--mint);animation:blink 1.5s infinite}
+  .panel-head b{margin-left:auto;font-weight:500;font-size:8px;letter-spacing:.12em;color:#4f6b7f}
+  .section-title{position:relative;z-index:2;margin:13px 0 7px;display:flex;justify-content:space-between;align-items:baseline;font-size:10px;letter-spacing:.16em;color:#95b2c5;font-weight:700}
+  .section-title small{font-size:8px;letter-spacing:.08em;color:#4d687d;font-weight:400}
+  .hrow{position:relative;z-index:2;display:grid;grid-template-columns:78px 1fr 34px;gap:9px;align-items:center;height:34px}
+  .hrow .hname{font-size:10.5px;font-weight:600;color:#d7eaf7;letter-spacing:.03em}
+  .hrow .hname span{display:block;font-size:7.5px;color:#5d7a8e;font-weight:400;letter-spacing:.08em;margin-top:1px}
+  .hbar{height:7px;border-radius:99px;background:rgba(108,182,255,.12);overflow:hidden;position:relative}
+  .hbar i{display:block;height:100%;width:40%;border-radius:99px;background:linear-gradient(90deg,#4ff0c8,#6cb6ff);box-shadow:0 0 10px rgba(79,240,200,.30);transition:width .9s ease}
+  .hval{font-size:9px;text-align:right;color:#a8c4d8;font-variant-numeric:tabular-nums}
+  .hrow.da .hbar i{background:linear-gradient(90deg,#ffd166,#ffb454)}
+  .hrow.ne .hbar i{background:linear-gradient(90deg,#ff9fba,#ff7d9c)}
+  .hrow.cort .hbar i{background:linear-gradient(90deg,#b28cff,#7c5cff)}
+  .hrow.ser .hbar i{background:linear-gradient(90deg,#73e6a4,#4ff0c8)}
+  .hrow.oxt .hbar i{background:linear-gradient(90deg,#6cb6ff,#4ff0c8)}
+  .hrow.mel .hbar i{background:linear-gradient(90deg,#6c8fff,#4b6dff)}
+
+  .state-grid{position:relative;z-index:2;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .tile{border:1px solid rgba(108,182,255,.12);background:rgba(12,25,41,.62);border-radius:10px;padding:9px 10px;min-height:64px}
+  .tile span{display:block;font-size:8px;letter-spacing:.12em;color:#577085;margin-bottom:5px}
+  .tile b{display:block;font-size:13px;color:#e8f8ff;font-weight:700;letter-spacing:.02em}
+  .tile small{display:block;margin-top:4px;font-size:8px;line-height:1.45;color:#6f8ca1}
+  .tile.accent{border-color:rgba(79,240,200,.22);background:rgba(79,240,200,.045)}
+  .tile.accent b{color:var(--mint)}
+
+  .stream{position:relative;z-index:2;margin-top:13px;border-top:1px solid rgba(108,182,255,.10);padding-top:11px;height:206px;overflow:hidden}
+  .stream-head{display:flex;justify-content:space-between;font-size:9px;letter-spacing:.18em;color:#7f9caf;margin-bottom:7px}
+  .stream-head b{font-weight:500;color:#4d687d;font-size:8px;letter-spacing:.08em}
+  .stream-list{display:flex;flex-direction:column;gap:6px}
+  .stream-line{display:grid;grid-template-columns:44px 1fr;gap:8px;font-size:9.5px;line-height:1.45;color:#91adc0;padding:2px 0;border-bottom:1px solid rgba(108,182,255,.05);animation:lineIn .5s ease both}
+  .stream-line time{font-size:8px;color:#4f6c80;letter-spacing:.04em;padding-top:1px}
+  .stream-line b{color:#d7f6ec;font-weight:600}
+  .stream-line.hot b{color:var(--mint)}
+  .stream-line em{font-style:normal;color:#ffcf86}
+  .side-foot{position:absolute;left:20px;right:20px;bottom:14px;display:flex;justify-content:space-between;align-items:center;border-top:1px solid rgba(108,182,255,.08);padding-top:8px;font-size:7.5px;letter-spacing:.08em;color:#4f6b7f}
+  .side-foot b{font-weight:500;color:#7fa2b6}
+
+  @keyframes blink{0%,100%{opacity:1}50%{opacity:.35}}
+  @keyframes pulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.7);opacity:.55}}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  @keyframes lineIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
+  @media (prefers-reduced-motion: reduce){
+    .particle,.core-pulse,.live-pill i,.panel-head .live-dot{animation:none!important}
+  }
+</style>
+</head>
+<body>
+<main data-canvas-root>
+  <header class="masthead">
+    <div>
+      <div class="overline">NLB / MECHANISM <span>FUNCTIONAL SELF-MODEL</span></div>
+      <h1>自我意识 × <em>数字激素</em></h1>
+      <p class="sub">一个可运行的闭环 · <b>让系统持续回答“我是谁、我现在怎样、为什么这样、接下来做什么”</b></p>
+    </div>
+    <div class="top-right">
+      <div class="live-pill"><i></i> RUNNING <b id="fps">60 FPS</b></div>
+      <div class="speed" aria-label="流转速度">
+        <button class="btn" data-speed="0.5">0.5×</button>
+        <button class="btn on" data-speed="1">1×</button>
+        <button class="btn" data-speed="2">2×</button>
+      </div>
+      <button class="btn" id="pauseBtn">暂停</button>
+    </div>
+  </header>
+
+  <section class="stage">
+    <div class="stage-head">
+      <div class="lhs"><i></i> CIRCULAR FLOW</div>
+      <div><b>顺时针 · 6 个阶段</b> &nbsp;/&nbsp; 粒子 = 一次状态流转</div>
+    </div>
+
+    <div class="flow-shell" id="flowShell">
+      <svg class="orbit-svg" viewBox="0 0 824 650" aria-hidden="true">
+        <defs>
+          <filter id="glow"><feGaussianBlur stdDeviation="2.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+          <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#4ff0c8" stop-opacity=".70"/>
+            <stop offset=".5" stop-color="#6cb6ff" stop-opacity=".28"/>
+            <stop offset="1" stop-color="#b28cff" stop-opacity=".55"/>
+          </linearGradient>
+        </defs>
+        <circle cx="412" cy="340" r="286" fill="none" stroke="rgba(108,182,255,.08)" stroke-width="1" stroke-dasharray="2 10"/>
+        <circle cx="412" cy="340" r="322" fill="none" stroke="rgba(79,240,200,.06)" stroke-width="1" stroke-dasharray="1 14"/>
+        <circle id="orbit" cx="412" cy="340" r="240" fill="none" stroke="url(#ringGrad)" stroke-width="1.6" stroke-dasharray="3 7" filter="url(#glow)"/>
+        <circle cx="412" cy="340" r="240" fill="none" stroke="rgba(79,240,200,.14)" stroke-width="22" opacity=".20"/>
+        <g fill="#4ff0c8" opacity=".55">
+          <path d="M-4,-6 L4,0 L-4,6" transform="translate(292,132) rotate(330)"/>
+          <path d="M-4,-6 L4,0 L-4,6" transform="translate(532,132) rotate(30)"/>
+          <path d="M-4,-6 L4,0 L-4,6" transform="translate(652,340) rotate(90)"/>
+          <path d="M-4,-6 L4,0 L-4,6" transform="translate(532,548) rotate(150)"/>
+          <path d="M-4,-6 L4,0 L-4,6" transform="translate(292,548) rotate(210)"/>
+          <path d="M-4,-6 L4,0 L-4,6" transform="translate(172,340) rotate(270)"/>
+        </g>
+      </svg>
+
+      <div class="node" data-stage="0" style="left:109px;top:181px">
+        <span class="nno">01</span><b>身体 / 事件</b><small>电量 · 体温 · 倾角 · 触摸</small><span class="ntag">INTEROCEPTION</span>
+      </div>
+      <div class="node" data-stage="1" style="left:307px;top:61px">
+        <span class="nno">02</span><b>评估</b><small>目标一致性 · 新颖性 · 可控性</small><span class="ntag">APPRAISAL</span>
+      </div>
+      <div class="node" data-stage="2" style="left:525px;top:181px">
+        <span class="nno">03</span><b>数字激素</b><small>DA · NE · CORT · 5-HT · OXT</small><span class="ntag">NEUROMODULATORS</span>
+      </div>
+      <div class="node" data-stage="3" style="left:525px;top:421px">
+        <span class="nno">04</span><b>情绪 / 驱动</b><small>效价 · 唤醒 · 探索 / 社交 / 休息</small><span class="ntag">AFFECT &amp; DRIVES</span>
+      </div>
+      <div class="node" data-stage="4" style="left:307px;top:541px">
+        <span class="nno">05</span><b>表达 / 行动</b><small>表情 · 口型 · 语调 · 靠近 / 退缩</small><span class="ntag">ACTION</span>
+      </div>
+      <div class="node" data-stage="5" style="left:109px;top:421px">
+        <span class="nno">06</span><b>记忆 / 叙事</b><small>情景记忆 · 关系 · 自我叙事</small><span class="ntag">NARRATIVE SELF</span>
+      </div>
+
+      <div class="core">
+        <div class="core-kicker">GLOBAL WORKSPACE</div>
+        <div class="core-title">自 我 模 型</div>
+        <div class="core-phase" id="corePhase">身体 / 事件</div>
+        <div class="core-sub">“我是谁 · 我现在怎样 · 为什么这样”</div>
+        <i class="core-pulse" aria-hidden="true"></i>
+      </div>
+    </div>
+
+    <div class="formula">
+      <span>CORE DYNAMICS / 每个时间步</span>
+      <div>h<sub>i</sub>(t+1) = clip( h<sub>i</sub>(t) + Δt( β<sub>i</sub> + Σ<sub>j</sub> w<sub>ij</sub> s<sub>j</sub>(t) − λ<sub>i</sub> h<sub>i</sub>(t) ), <b>0, 1</b> )</div>
+    </div>
+
+    <div class="stage-foot">
+      <span>外圈：<b>可观察的行为</b> &nbsp;→&nbsp; 内圈：<b>可报告的状态</b></span>
+      <span>没有记忆，就没有同一个“我”</span>
+    </div>
+  </section>
+
+  <aside class="side">
+    <div class="panel-head"><i class="live-dot"></i> LIVE TELEMETRY <b>60 HZ · LOCAL</b></div>
+
+    <div class="section-title">数字激素 <small>DIGITAL HORMONES</small></div>
+    <div class="hrow da" data-h="da">
+      <div class="hname">多巴胺<span>DA / 奖励预测误差</span></div><div class="hbar"><i></i></div><div class="hval">0.62</div>
+    </div>
+    <div class="hrow ne" data-h="ne">
+      <div class="hname">去甲肾上腺素<span>NE / 警觉</span></div><div class="hbar"><i></i></div><div class="hval">0.35</div>
+    </div>
+    <div class="hrow cort" data-h="cort">
+      <div class="hname">皮质醇<span>CORT / 压力负荷</span></div><div class="hbar"><i></i></div><div class="hval">0.28</div>
+    </div>
+    <div class="hrow ser" data-h="ser">
+      <div class="hname">血清素<span>5-HT / 情绪稳定</span></div><div class="hbar"><i></i></div><div class="hval">0.71</div>
+    </div>
+    <div class="hrow oxt" data-h="oxt">
+      <div class="hname">催产素<span>OXT / 依恋</span></div><div class="hbar"><i></i></div><div class="hval">0.55</div>
+    </div>
+    <div class="hrow mel" data-h="mel">
+      <div class="hname">褪黑素<span>MEL / 昼夜</span></div><div class="hbar"><i></i></div><div class="hval">0.20</div>
+    </div>
+
+    <div class="section-title">当前状态 <small>EMERGENT STATE</small></div>
+    <div class="state-grid">
+      <div class="tile accent"><span>情绪 / EMOTION</span><b id="emotion">平静</b><small>效价 +0.18 · 唤醒 0.32</small></div>
+      <div class="tile"><span>驱动 / DRIVE</span><b id="drive">探索</b><small>探索 0.62 · 社交 0.48</small></div>
+      <div class="tile"><span>自我模型 / SELF</span><b>我记得你</b><small>连续性 · 第 3 次对话</small></div>
+      <div class="tile"><span>当前阶段 / PHASE</span><b id="stageName">身体 / 事件</b><small id="stageNo">01 / 06</small></div>
+    </div>
+
+    <div class="stream">
+      <div class="stream-head"><span>意识流 / STREAM</span><b>只显示进入全局工作空间的内容</b></div>
+      <div class="stream-list" id="streamList"></div>
+    </div>
+
+    <div class="side-foot"><span>功能性自我模型 · 不声称现象意识</span><b>可审计 · 可暂停 · 可重置</b></div>
+  </aside>
+</main>
+
+<script>
+(() => {
+  const $ = (s, root = document) => root.querySelector(s);
+  const $$ = (s, root = document) => Array.from(root.querySelectorAll(s));
+  const orbit = $('#orbit');
+  const total = orbit.getTotalLength();
+  const shell = $('#flowShell');
+  const stageNodes = $$('.node');
+  const stageNames = ['身体 / 事件', '评估', '数字激素', '情绪 / 驱动', '表达 / 行动', '记忆 / 叙事'];
+  const stageAngles = [210, 270, 330, 30, 90, 150];
+  const stageOffset = 210 / 360;
+
+  const particles = [];
+  for (let i = 0; i < 11; i++) {
+    const el = document.createElement('i');
+    el.className = 'particle' + (i === 0 ? ' lead' : '');
+    shell.appendChild(el);
+    particles.push({ el, off: i / 11, speed: 0.000028 + (i % 4) * 0.000004 });
+  }
+
+  let progress = 0;
+  let speed = 0.000052;
+  let paused = false;
+  let last = performance.now();
+  let currentStage = -1;
+  let frames = 0;
+  let fpsTime = last;
+
+  const corePhase = $('#corePhase');
+  const stageName = $('#stageName');
+  const stageNo = $('#stageNo');
+
+  function paintStage(idx) {
+    if (idx === currentStage) return;
+    currentStage = idx;
+    stageNodes.forEach((n, i) => n.classList.toggle('active', i === idx));
+    corePhase.textContent = stageNames[idx];
+    stageName.textContent = stageNames[idx];
+    stageNo.textContent = String(idx + 1).padStart(2, '0') + ' / 06';
+  }
+
+  function frame(now) {
+    const dt = Math.min(48, now - last);
+    last = now;
+    if (!paused) progress = (progress + dt * speed) % 1;
+
+    const stageProgress = (progress + stageOffset) % 1;
+    paintStage(Math.floor(stageProgress * 6) % 6);
+
+    for (const p of particles) {
+      const t = (progress + p.off) % 1;
+      const pt = orbit.getPointAtLength(t * total);
+      const size = p.el.classList.contains('lead') ? 11 : 6;
+      p.el.style.transform = `translate(${pt.x - size / 2}px, ${pt.y - size / 2}px)`;
+    }
+
+    frames++;
+    if (now - fpsTime > 900) {
+      $('#fps').textContent = Math.min(60, Math.round(frames * 1000 / (now - fpsTime))) + ' FPS';
+      frames = 0;
+      fpsTime = now;
+    }
+    requestAnimationFrame(frame);
+  }
+
+  const pauseBtn = $('#pauseBtn');
+  pauseBtn.addEventListener('click', () => {
+    paused = !paused;
+    pauseBtn.textContent = paused ? '继续' : '暂停';
+    pauseBtn.classList.toggle('on', paused);
+    last = performance.now();
+  });
+
+  $$('.speed .btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      $$('.speed .btn').forEach(b => b.classList.remove('on'));
+      btn.classList.add('on');
+      speed = 0.000052 * Number(btn.dataset.speed);
+      last = performance.now();
+    });
+  });
+
+  const base = { da: .62, ne: .35, cort: .28, ser: .71, oxt: .55, mel: .20 };
+  const amp = { da: .10, ne: .08, cort: .06, ser: .06, oxt: .08, mel: .06 };
+  const phases = { da: 0.2, ne: 1.1, cort: 2.4, ser: 3.2, oxt: 4.4, mel: 5.1 };
+  let hTime = 0;
+
+  function setHormones() {
+    if (paused) return;
+    hTime += 0.9;
+    for (const key of Object.keys(base)) {
+      const row = document.querySelector(`.hrow[data-h="${key}"]`);
+      if (!row) continue;
+      const v = Math.max(.05, Math.min(.95, base[key] + Math.sin(hTime * .55 + phases[key]) * amp[key]));
+      row.querySelector('.hbar i').style.width = (v * 100).toFixed(1) + '%';
+      row.querySelector('.hval').textContent = v.toFixed(2);
+    }
+  }
+  setHormones();
+  setInterval(setHormones, 1200);
+
+  const messages = [
+    ['检测到电量', '能量缺口 +0.12 → <b>探索驱动</b> 下调', 'hot'],
+    ['被叫到名字', '<b>OXT ↑ 0.58</b> · 归属感回升，靠近倾向 +0.14', ''],
+    ['评估：可控性低', '<em>CORT ↑ 0.06</em> · 行为转保守，恢复变慢', ''],
+    ['DA 峰值', '<b>学习率 ×1.18</b> · 对新奇刺激保持开放', 'hot'],
+    ['行动：靠近 0.3m', '触觉反馈写入记忆 · <b>关系锚点 +1</b>', ''],
+    ['自我叙事更新', '“我记得你上次说过……” → <b>连续性 +1</b>', 'hot'],
+    ['夜间节律', 'MEL ↑ · 语言变短，进入节能模式', ''],
+    ['压力后恢复', 'CORT 回落至基线 · 5-HT 回升，情绪稳定', '']
+  ];
+  let mi = 0;
+  const streamList = $('#streamList');
+
+  function addLine() {
+    if (paused) return;
+    const [tag, text, cls] = messages[mi % messages.length];
+    const now = new Date();
+    const time = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+    const line = document.createElement('div');
+    line.className = 'stream-line ' + cls;
+    line.innerHTML = `<time>${time}</time><span><b>${tag}</b> · ${text}</span>`;
+    streamList.prepend(line);
+    while (streamList.children.length > 4) streamList.lastElementChild.remove();
+    mi++;
+  }
+  addLine(); addLine(); addLine(); addLine();
+  setInterval(addLine, 3200);
+
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
