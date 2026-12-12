@@ -355,7 +355,8 @@ async def store_episode(self, thought: Thought, body_state: BodyState):
 桶内用更宽松的相似度门槛聚类；每条主题带稳定场景标签（如“工作台与电路板”“书架与阅读”）。
 LIVE 的“管理”模式可改名、置顶、隐藏或恢复主题，调整保存到
 `data/memory_theme_overrides.json`；Animat 每 10 秒检查文件变化并重建主题，隐藏主题不会进入提示词。
-最近 20 次调整保留 before/after 快照，支持一步撤销。
+最近 20 次调整保留 before/after 快照，支持一步撤销。主题面板的“全部”按钮通过
+`GET /api/memory/themes/{topic}/memories` 分页查看该主题下的完整记忆流。
 
 #### 4e) 对话侧的具体记忆召回
 

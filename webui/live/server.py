@@ -67,6 +67,11 @@ MAX_SAY_CHARS = 1000
 MAX_CONTROL_FIELD = 200
 MAX_TTS_QUERY_CHARS = 1000
 ASR_SEMAPHORE = asyncio.Semaphore(2)
+_MEMORY_MODE_PREFIX = re.compile(r"^\[(?:aloud|mutter)\]\s*")
+
+
+def _clean_memory_text(text: str) -> str:
+    return _MEMORY_MODE_PREFIX.sub("", (text or "").strip()).replace("\n", " ").strip()
 
 
 def _split_csv(value: str) -> set[str]:
@@ -616,6 +621,54 @@ def _build_memory_themes_payload() -> dict:
         store.close()
 
 
+def _build_memory_theme_members_payload(topic: str) -> dict | None:
+    """给主题详情抽屉返回该主题下的完整记忆成员。"""
+    if not MEMORY_DB.exists():
+        return None
+    if str(AGENT_ROOT) not in sys.path:
+        sys.path.insert(0, str(AGENT_ROOT))
+
+    from animat.embeddings import HashEmbedder
+    from animat.memory_themes import MemoryThemeBuilder
+    from animat.vector_memory import VectorMemoryStore
+
+    store = VectorMemoryStore(
+        embedding_dim=512,
+        embedder=HashEmbedder(512),
+        path=str(MEMORY_DB),
+    )
+    try:
+        themes = MemoryThemeBuilder(
+            store,
+            overrides=_theme_overrides_store(),
+        ).build(include_hidden=True)
+        matches = [theme for theme in themes if theme.topic == topic]
+        if not matches:
+            return None
+        members = [member for theme in matches for member in theme.members]
+        members.sort(key=lambda member: member.timestamp, reverse=True)
+        return {
+            "topic": topic,
+            "label": matches[0].label,
+            "hidden": bool(matches[0].hidden),
+            "total": len(members),
+            "items": [
+                {
+                    "id": member.id,
+                    "summary": _clean_memory_text(member.summary),
+                    "text": _clean_memory_text(member.text),
+                    "emotion": member.emotion,
+                    "category": member.category,
+                    "intensity": member.intensity,
+                    "timestamp": member.timestamp,
+                }
+                for member in members
+            ],
+        }
+    finally:
+        store.close()
+
+
 async def api_memory_themes(_: web.Request) -> web.Response:
     """Small, cached view of long-term themes for the LIVE page."""
     _cancel_page_shutdown()
@@ -707,6 +760,46 @@ async def api_memory_theme_update(request: web.Request) -> web.Response:
     payload = await _get_memory_themes_payload(force=True)
     payload["edited"] = topic
     return web.json_response(payload)
+
+
+async def api_memory_theme_memories(request: web.Request) -> web.Response:
+    """Paginated memory stream for one long-term theme."""
+    _require_session(request)
+    if not _same_site(request):
+        raise web.HTTPForbidden(text="cross-site request rejected")
+    topic = request.match_info.get("topic", "")
+    if not re.fullmatch(r"[a-z_]{1,32}", topic):
+        return web.json_response({"error": "非法的主题标识"}, status=400)
+    try:
+        limit = int(request.query.get("limit", "20"))
+        offset = int(request.query.get("offset", "0"))
+    except ValueError:
+        return web.json_response({"error": "limit/offset 必须是整数"}, status=400)
+    if limit < 1 or limit > 50:
+        return web.json_response({"error": "limit 超出范围"}, status=400)
+    if offset < 0 or offset > 10000:
+        return web.json_response({"error": "offset 超出范围"}, status=400)
+
+    try:
+        payload = await asyncio.to_thread(_build_memory_theme_members_payload, topic)
+    except Exception:
+        log.warning("memory theme members endpoint failed", exc_info=True)
+        return web.json_response({"error": "主题记忆读取失败"}, status=500)
+    if payload is None:
+        return web.json_response({"error": "没有这个主题"}, status=404)
+
+    total = payload["total"]
+    items = payload["items"][offset : offset + limit]
+    return web.json_response({
+        "topic": payload["topic"],
+        "label": payload["label"],
+        "hidden": payload["hidden"],
+        "total": total,
+        "offset": offset,
+        "limit": limit,
+        "items": items,
+        "has_more": offset + len(items) < total,
+    })
 
 
 async def _get_memory_themes_payload(*, force: bool = False) -> dict:
@@ -879,6 +972,7 @@ def main() -> None:
     app.router.add_post("/api/memory/themes/refresh", api_memory_themes_refresh)
     app.router.add_post("/api/memory/themes/undo", api_memory_themes_undo)
     app.router.add_patch("/api/memory/themes/{topic}", api_memory_theme_update)
+    app.router.add_get("/api/memory/themes/{topic}/memories", api_memory_theme_memories)
     app.router.add_get("/api/tts", api_tts)
     app.router.add_get("/static/app.js", script)
     app.router.add_get("/static/style.css", stylesheet)

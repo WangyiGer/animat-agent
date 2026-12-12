@@ -52,6 +52,13 @@
     memoryUndo: $("memoryUndo"),
     memoryMeta: $("memoryMeta"),
     memoryThemeList: $("memoryThemeList"),
+    memoryOverlay: $("memoryOverlay"),
+    memoryDrawerTitle: $("memoryDrawerTitle"),
+    memoryDrawerSub: $("memoryDrawerSub"),
+    memoryDrawerClose: $("memoryDrawerClose"),
+    memoryDrawerList: $("memoryDrawerList"),
+    memoryDrawerStatus: $("memoryDrawerStatus"),
+    memoryDrawerMore: $("memoryDrawerMore"),
   };
 
   const liveState = (window.NLB_LIVE = window.NLB_LIVE || {
@@ -109,6 +116,12 @@
   let memoryManageMode = false;
   let memoryShowHidden = false;
   let memoryEditBusy = false;
+  let memoryDrawerTopic = "";
+  let memoryDrawerOffset = 0;
+  let memoryDrawerTotal = 0;
+  let memoryDrawerBusy = false;
+  let memoryDrawerRequestId = 0;
+  let memoryDrawerController = null;
 
   /* ── 稳态条 ── */
   const vitalEls = {};
@@ -285,7 +298,7 @@
       });
 
       wrapper.appendChild(item);
-      if (memoryManageMode && theme.topic) {
+      if (theme.topic) {
         const tools = document.createElement("div");
         tools.className = "memory-tools";
         const makeTool = (text, action) => {
@@ -296,21 +309,26 @@
           button.addEventListener("click", action);
           return button;
         };
-        tools.append(
-          makeTool("改名", () => renameMemoryTheme(theme)),
-          makeTool(theme.pinned ? "取消置顶" : "置顶", () => patchMemoryTheme(
-            theme.topic,
-            { pinned: !theme.pinned },
-            theme.pinned ? "已取消置顶" : "主题已置顶",
-          )),
-          makeTool(theme.hidden ? "恢复" : "隐藏", () => patchMemoryTheme(
-            theme.topic,
-            { hidden: !theme.hidden },
-            theme.hidden ? "主题已恢复" : "主题已隐藏",
-          )),
-        );
-        if (theme.custom_label) {
-          tools.append(makeTool("恢复命名", () => patchMemoryTheme(theme.topic, { label: "" }, "已恢复自动命名")));
+        const all = makeTool(`全部 ${count}`, () => openMemoryDrawer(theme));
+        all.classList.add("memory-all");
+        tools.appendChild(all);
+        if (memoryManageMode) {
+          tools.append(
+            makeTool("改名", () => renameMemoryTheme(theme)),
+            makeTool(theme.pinned ? "取消置顶" : "置顶", () => patchMemoryTheme(
+              theme.topic,
+              { pinned: !theme.pinned },
+              theme.pinned ? "已取消置顶" : "主题已置顶",
+            )),
+            makeTool(theme.hidden ? "恢复" : "隐藏", () => patchMemoryTheme(
+              theme.topic,
+              { hidden: !theme.hidden },
+              theme.hidden ? "主题已恢复" : "主题已隐藏",
+            )),
+          );
+          if (theme.custom_label) {
+            tools.append(makeTool("恢复命名", () => patchMemoryTheme(theme.topic, { label: "" }, "已恢复自动命名")));
+          }
         }
         wrapper.appendChild(tools);
       }
@@ -384,6 +402,148 @@
       els.memoryManage.setAttribute("aria-pressed", String(memoryManageMode));
     }
     if (memoryPayload) renderMemoryThemes(memoryPayload);
+  }
+
+  function closeMemoryDrawer() {
+    if (memoryDrawerController) {
+      memoryDrawerController.abort();
+      memoryDrawerController = null;
+    }
+    memoryDrawerRequestId += 1;
+    memoryDrawerBusy = false;
+    if (els.memoryOverlay) els.memoryOverlay.hidden = true;
+  }
+
+  function formatMemoryTime(timestamp) {
+    const value = Number(timestamp);
+    if (!Number.isFinite(value) || value <= 0) return "--";
+    return new Date(value * 1000).toLocaleString("zh-CN", {
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  }
+
+  function renderMemoryRecord(memory) {
+    const row = document.createElement("article");
+    row.className = "memory-record";
+
+    const head = document.createElement("div");
+    head.className = "memory-record-head";
+    const time = document.createElement("time");
+    time.textContent = formatMemoryTime(memory.timestamp);
+    const emotion = document.createElement("span");
+    emotion.textContent = moodLabel(memory.emotion);
+    const intensity = document.createElement("em");
+    const value = Math.max(0, Math.min(1, Number(memory.intensity) || 0));
+    intensity.textContent = `强度 ${value.toFixed(2)}`;
+    head.append(time, emotion, intensity);
+
+    const summary = document.createElement("p");
+    const text = String(memory.summary || "").trim();
+    const raw = String(memory.text || "").trim();
+    summary.textContent = text || raw || "（这条记忆没有留下文字）";
+
+    row.append(head, summary);
+    if (raw && text && raw !== text) {
+      const extra = document.createElement("small");
+      extra.textContent = raw;
+      row.appendChild(extra);
+    }
+    return row;
+  }
+
+  async function loadMemoryDrawerPage(reset = false) {
+    if (memoryDrawerBusy || !memoryDrawerTopic) return;
+    const requestId = memoryDrawerRequestId;
+    const controller = memoryDrawerController;
+    const offset = reset ? 0 : memoryDrawerOffset;
+    memoryDrawerBusy = true;
+    if (els.memoryDrawerMore) {
+      els.memoryDrawerMore.disabled = true;
+      els.memoryDrawerMore.textContent = "加载中…";
+    }
+    if (reset) {
+      memoryDrawerOffset = 0;
+      memoryDrawerTotal = 0;
+      if (els.memoryDrawerList) els.memoryDrawerList.replaceChildren();
+      if (els.memoryDrawerStatus) els.memoryDrawerStatus.textContent = "加载中…";
+    }
+    try {
+      const response = await fetch(
+        `/api/memory/themes/${encodeURIComponent(memoryDrawerTopic)}/memories?limit=20&offset=${offset}`,
+        {
+          credentials: "same-origin",
+          cache: "no-store",
+          signal: controller ? controller.signal : undefined,
+        },
+      );
+      let payload = null;
+      try {
+        payload = await response.json();
+      } catch (err) {
+        payload = null;
+      }
+      if (!response.ok) {
+        throw new Error((payload && payload.error) || `HTTP ${response.status}`);
+      }
+      if (requestId !== memoryDrawerRequestId || !payload || !Array.isArray(payload.items)) {
+        return;
+      }
+      if (reset) els.memoryDrawerList.replaceChildren();
+      for (const item of payload.items) {
+        els.memoryDrawerList.appendChild(renderMemoryRecord(item));
+      }
+      memoryDrawerOffset = offset + payload.items.length;
+      memoryDrawerTotal = Number(payload.total) || memoryDrawerOffset;
+      if (els.memoryDrawerTitle) {
+        els.memoryDrawerTitle.textContent = payload.label || "主题记忆";
+      }
+      if (els.memoryDrawerSub) {
+        els.memoryDrawerSub.textContent = `${memoryDrawerTotal} 条主题记忆${payload.hidden ? " · 已隐藏" : ""}`;
+      }
+      if (els.memoryDrawerStatus) {
+        els.memoryDrawerStatus.textContent = `已显示 ${Math.min(memoryDrawerOffset, memoryDrawerTotal)} / ${memoryDrawerTotal}`;
+      }
+      if (els.memoryDrawerMore) {
+        els.memoryDrawerMore.hidden = !payload.has_more;
+        els.memoryDrawerMore.textContent = "加载更多";
+      }
+    } catch (err) {
+      if (err.name === "AbortError" || requestId !== memoryDrawerRequestId) return;
+      if (els.memoryDrawerStatus) els.memoryDrawerStatus.textContent = "加载失败，稍后再试";
+      toast(err.message || "主题记忆加载失败", 3000);
+    } finally {
+      if (requestId === memoryDrawerRequestId) {
+        memoryDrawerBusy = false;
+        if (els.memoryDrawerMore) els.memoryDrawerMore.disabled = false;
+      }
+    }
+  }
+
+  function openMemoryDrawer(theme) {
+    if (!els.memoryOverlay || !els.memoryDrawerList || !theme || !theme.topic) return;
+    if (memoryDrawerController) memoryDrawerController.abort();
+    memoryDrawerRequestId += 1;
+    memoryDrawerBusy = false;
+    memoryDrawerController = new AbortController();
+    memoryDrawerTopic = theme.topic;
+    memoryDrawerOffset = 0;
+    memoryDrawerTotal = Number(theme.count) || 0;
+    els.memoryOverlay.hidden = false;
+    els.memoryDrawerList.replaceChildren();
+    if (els.memoryDrawerTitle) els.memoryDrawerTitle.textContent = theme.label || "主题记忆";
+    if (els.memoryDrawerSub) {
+      els.memoryDrawerSub.textContent = `${memoryDrawerTotal} 条主题记忆${theme.hidden ? " · 已隐藏" : ""}`;
+    }
+    if (els.memoryDrawerStatus) els.memoryDrawerStatus.textContent = "加载中…";
+    if (els.memoryDrawerMore) {
+      els.memoryDrawerMore.hidden = true;
+      els.memoryDrawerMore.textContent = "加载更多";
+    }
+    if (els.memoryDrawerClose) els.memoryDrawerClose.focus();
+    loadMemoryDrawerPage(true);
   }
 
   async function undoMemoryTheme() {
@@ -1799,6 +1959,22 @@
   if (els.memoryUndo) {
     els.memoryUndo.addEventListener("click", undoMemoryTheme);
   }
+  if (els.memoryDrawerClose) {
+    els.memoryDrawerClose.addEventListener("click", closeMemoryDrawer);
+  }
+  if (els.memoryOverlay) {
+    els.memoryOverlay.addEventListener("click", (event) => {
+      if (event.target === els.memoryOverlay) closeMemoryDrawer();
+    });
+  }
+  if (els.memoryDrawerMore) {
+    els.memoryDrawerMore.addEventListener("click", () => loadMemoryDrawerPage(false));
+  }
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && els.memoryOverlay && !els.memoryOverlay.hidden) {
+      closeMemoryDrawer();
+    }
+  });
 
   if (els.vitalsToggle && els.vitals) {
     els.vitalsToggle.addEventListener("click", () => {

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>ANIMAT · 活着</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='28' fill='%23070b12' stroke='%234ff0c8' stroke-width='3'/%3E%3Ccircle cx='24' cy='28' r='4' fill='%234ff0c8'/%3E%3Ccircle cx='40' cy='28' r='4' fill='%234ff0c8'/%3E%3C/svg%3E" />
-<link rel="stylesheet" href="/static/style.css?v=20261213e" />
+<link rel="stylesheet" href="/static/style.css?v=20261213f" />
 </head>
 <body>
 <div class="app">
@@ -168,8 +168,24 @@
   </div>
 </div>
 
+<div id="memoryOverlay" class="memory-overlay" hidden>
+  <div class="memory-shell" role="dialog" aria-modal="true" aria-labelledby="memoryDrawerTitle">
+    <div class="memory-drawer-head">
+      <b><span id="memoryDrawerTitle">主题记忆</span> <em id="memoryDrawerSub"></em></b>
+      <button id="memoryDrawerClose" class="mech-close" type="button">关闭 ×</button>
+    </div>
+    <div class="memory-drawer-body">
+      <div id="memoryDrawerList" class="memory-drawer-list"></div>
+      <div class="memory-drawer-foot">
+        <span id="memoryDrawerStatus"></span>
+        <button id="memoryDrawerMore" class="memory-drawer-more" type="button" hidden>加载更多</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script src="/static/assets/avatar.bundle.js?v=20261212a" defer></script>
-<script src="/static/app.js?v=20261213e"></script>
+<script src="/static/app.js?v=20261213f"></script>
 <script src="/static/assets/avatar-actions.js?v=20261212a" defer></script>
 <script src="/static/assets/avatar-look.js?v=20261212a" defer></script>
 <script>

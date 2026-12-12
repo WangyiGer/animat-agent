@@ -298,7 +298,8 @@ animat-agent/
 > `/api/memory/themes/refresh` 立即重建，不必等缓存过期；“管理”模式支持改名、置顶、
 > 隐藏和恢复，调整写入 `data/memory_theme_overrides.json`，Animat 每 10 秒检查一次文件变化。
 > 最近 20 次调整保留 before/after 快照，面板上的“撤销”按钮调用
-> `/api/memory/themes/undo` 回退上一步。详见 `README.md` 的 Roadmap 表与 `docs/ROADMAP_v0.2.md`。
+> `/api/memory/themes/undo` 回退上一步。每个主题的“全部”按钮会打开完整记忆流，
+> 通过 `/api/memory/themes/{topic}/memories` 分页读取。详见 `README.md` 的 Roadmap 表与 `docs/ROADMAP_v0.2.md`。
 
 ## MQTT Topic 通路
 
