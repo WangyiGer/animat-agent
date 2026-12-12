@@ -2804,6 +2804,24 @@ body.continuous-on .mic:not(.listening):not(.transcribing) {
   color: var(--muted);
   font-size: 9px;
 }
+.memory-drawer-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.memory-drawer-export {
+  padding: 4px 10px;
+  border: 1px solid rgba(108, 182, 255, .24);
+  border-radius: 999px;
+  background: rgba(108, 182, 255, .06);
+  color: #9bb7c8;
+  font: inherit;
+  font-size: 9px;
+  cursor: pointer;
+}
+.memory-drawer-export:hover { border-color: rgba(79, 240, 200, .45); color: var(--accent); }
+.memory-drawer-export:disabled { cursor: wait; opacity: .5; }
 .memory-drawer-more {
   padding: 4px 10px;
   border: 1px solid rgba(79, 240, 200, .26);

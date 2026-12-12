@@ -815,6 +815,22 @@ async def api_memory_theme_update(request: web.Request) -> web.Response:
     return web.json_response(payload)
 
 
+def _parse_memory_stream_filters(request: web.Request) -> tuple[str, str, str, str | None]:
+    """Parse q/emotion/sort shared by the page and export endpoints."""
+    query = " ".join((request.query.get("q", "") or "").split())
+    if len(query) > 80:
+        return "", "", "time", "搜索词最多 80 个字符"
+    emotion = (request.query.get("emotion", "") or "").strip().upper()
+    if emotion and not re.fullmatch(r"[A-Z_]{1,24}", emotion):
+        return "", "", "time", "非法的情绪筛选值"
+    sort = (request.query.get("sort", "time") or "time").strip().lower()
+    if sort not in {"time", "relevance"}:
+        return "", "", "time", "sort 只能是 time 或 relevance"
+    if sort == "relevance" and not query:
+        return "", "", "time", "相关度排序需要搜索词"
+    return query, emotion, sort, None
+
+
 async def api_memory_theme_memories(request: web.Request) -> web.Response:
     """Paginated memory stream for one long-term theme."""
     _require_session(request)
@@ -833,17 +849,9 @@ async def api_memory_theme_memories(request: web.Request) -> web.Response:
     if offset < 0 or offset > 10000:
         return web.json_response({"error": "offset 超出范围"}, status=400)
 
-    query = " ".join((request.query.get("q", "") or "").split())
-    if len(query) > 80:
-        return web.json_response({"error": "搜索词最多 80 个字符"}, status=400)
-    emotion = (request.query.get("emotion", "") or "").strip().upper()
-    if emotion and not re.fullmatch(r"[A-Z_]{1,24}", emotion):
-        return web.json_response({"error": "非法的情绪筛选值"}, status=400)
-    sort = (request.query.get("sort", "time") or "time").strip().lower()
-    if sort not in {"time", "relevance"}:
-        return web.json_response({"error": "sort 只能是 time 或 relevance"}, status=400)
-    if sort == "relevance" and not query:
-        return web.json_response({"error": "相关度排序需要搜索词"}, status=400)
+    query, emotion, sort, error = _parse_memory_stream_filters(request)
+    if error:
+        return web.json_response({"error": error}, status=400)
 
     try:
         payload, cached = await _get_memory_theme_members_payload(topic)
@@ -879,6 +887,57 @@ async def api_memory_theme_memories(request: web.Request) -> web.Response:
         "has_more": offset + len(page) < total,
         "cached": cached,
     })
+
+
+async def api_memory_theme_memories_export(request: web.Request) -> web.Response:
+    """Download every memory matching the current theme stream filters."""
+    _require_session(request)
+    if not _same_site(request):
+        raise web.HTTPForbidden(text="cross-site request rejected")
+    topic = request.match_info.get("topic", "")
+    if not re.fullmatch(r"[a-z_]{1,32}", topic):
+        return web.json_response({"error": "非法的主题标识"}, status=400)
+    query, emotion, sort, error = _parse_memory_stream_filters(request)
+    if error:
+        return web.json_response({"error": error}, status=400)
+
+    try:
+        payload, _ = await _get_memory_theme_members_payload(topic)
+    except Exception:
+        log.warning("memory theme export endpoint failed", exc_info=True)
+        return web.json_response({"error": "主题记忆读取失败"}, status=500)
+    if payload is None:
+        return web.json_response({"error": "没有这个主题"}, status=404)
+
+    if str(AGENT_ROOT) not in sys.path:
+        sys.path.insert(0, str(AGENT_ROOT))
+    from animat.memory_export import export_filename, render_memory_markdown
+
+    items, _, _ = _filter_memory_theme_members(
+        payload,
+        query=query,
+        emotion=emotion,
+        sort=sort,
+    )
+    markdown = render_memory_markdown(
+        topic=payload["topic"],
+        label=payload["label"],
+        items=items,
+        query=query,
+        emotion=emotion,
+        sort=sort,
+        all_total=payload["total"],
+    )
+    return web.Response(
+        text=markdown,
+        content_type="text/markdown",
+        charset="utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{export_filename(topic)}"',
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 async def _get_memory_themes_payload(*, force: bool = False) -> dict:
@@ -1052,6 +1111,7 @@ def main() -> None:
     app.router.add_post("/api/memory/themes/undo", api_memory_themes_undo)
     app.router.add_patch("/api/memory/themes/{topic}", api_memory_theme_update)
     app.router.add_get("/api/memory/themes/{topic}/memories", api_memory_theme_memories)
+    app.router.add_get("/api/memory/themes/{topic}/memories/export", api_memory_theme_memories_export)
     app.router.add_get("/api/tts", api_tts)
     app.router.add_get("/static/app.js", script)
     app.router.add_get("/static/style.css", stylesheet)
