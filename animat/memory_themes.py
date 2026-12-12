@@ -14,10 +14,14 @@
 
 from __future__ import annotations
 
+import json
+import os
 import re
+import threading
 import time
 from collections import Counter
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Optional
 
 import numpy as np
@@ -116,6 +120,9 @@ class MemoryTheme:
     topic: str = ""
     centroid: Optional[np.ndarray] = None
     members: list[VectorMemory] = field(default_factory=list, repr=False)
+    pinned: bool = False
+    hidden: bool = False
+    custom_label: bool = False
 
     def to_dict(self) -> dict:
         return {
@@ -128,6 +135,9 @@ class MemoryTheme:
             "keywords": list(self.keywords),
             "avg_intensity": self.avg_intensity,
             "topic": self.topic,
+            "pinned": self.pinned,
+            "hidden": self.hidden,
+            "custom_label": self.custom_label,
             "summary": "；".join(
                 _clip(_clean_summary(r), 80) for r in self.representatives[:2]
             ),
@@ -143,6 +153,143 @@ class MemoryTheme:
         )
 
 
+class MemoryThemeOverrides:
+    """用户对长期主题的人工调整，按 topic 持久化。
+
+    主题本身每次从数据库重新聚类，不能把 ``MemoryTheme`` 对象直接存下来；
+    这里只保存“工作台这个桶叫什么、是否置顶、是否隐藏”。没有覆盖记录
+    的主题继续使用自动生成的标签。写入采用临时文件 + 原子替换，避免
+    进程在写到一半时留下半个 JSON。
+    """
+
+    MAX_LABEL = 24
+
+    def __init__(self, path: str | Path | None):
+        self.path = Path(path) if path else None
+        self._lock = threading.RLock()
+
+    def load(self) -> dict[str, dict]:
+        with self._lock:
+            return self._read()
+
+    def update(
+        self,
+        topic: str,
+        *,
+        label: str | None = None,
+        pinned: bool | None = None,
+        hidden: bool | None = None,
+        reset: bool = False,
+    ) -> dict | None:
+        """更新一个主题桶；``label=""`` 表示恢复自动标签。"""
+        with self._lock:
+            data = self._read()
+            themes = data.setdefault("themes", {}) if isinstance(data, dict) else {}
+            if reset:
+                themes.pop(topic, None)
+            else:
+                record = themes.get(topic)
+                if not isinstance(record, dict):
+                    record = {}
+                if label is not None:
+                    cleaned = self._clean_label(label)
+                    if cleaned:
+                        record["label"] = cleaned
+                    else:
+                        record.pop("label", None)
+                if pinned is not None:
+                    record["pinned"] = bool(pinned)
+                if hidden is not None:
+                    record["hidden"] = bool(hidden)
+                if record:
+                    themes[topic] = record
+                else:
+                    themes.pop(topic, None)
+            self._write(data)
+            return themes.get(topic)
+
+    def apply(self, themes: list[MemoryTheme]) -> list[MemoryTheme]:
+        """把持久化调整套到刚构建出来的主题上。"""
+        data = self.load()
+        records = data.get("themes", {}) if isinstance(data, dict) else {}
+        for theme in themes:
+            record = records.get(theme.topic)
+            if not isinstance(record, dict):
+                continue
+            if isinstance(record.get("label"), str) and record["label"]:
+                theme.label = record["label"]
+                theme.custom_label = True
+            if isinstance(record.get("pinned"), bool):
+                theme.pinned = record["pinned"]
+            if isinstance(record.get("hidden"), bool):
+                theme.hidden = record["hidden"]
+        return themes
+
+    def _read(self) -> dict:
+        if self.path is None or not self.path.exists():
+            return {"version": 1, "themes": {}}
+        try:
+            raw = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {"version": 1, "themes": {}}
+        if not isinstance(raw, dict):
+            return {"version": 1, "themes": {}}
+        records = raw.get("themes")
+        if not isinstance(records, dict):
+            return {"version": 1, "themes": {}}
+        clean: dict[str, dict] = {}
+        for topic, record in records.items():
+            if not isinstance(topic, str) or not isinstance(record, dict):
+                continue
+            item: dict = {}
+            if isinstance(record.get("label"), str):
+                label = self._clean_label(record["label"])
+                if label:
+                    item["label"] = label
+            if isinstance(record.get("pinned"), bool):
+                item["pinned"] = record["pinned"]
+            if isinstance(record.get("hidden"), bool):
+                item["hidden"] = record["hidden"]
+            if item:
+                clean[topic] = item
+        return {"version": 1, "themes": clean}
+
+    def _write(self, data: dict) -> None:
+        if self.path is None:
+            return
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        text = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+        tmp = self.path.with_name(
+            f"{self.path.name}.{os.getpid()}.{threading.get_ident()}.tmp"
+        )
+        tmp.write_text(text, encoding="utf-8")
+        try:
+            # Windows 上另一个进程正好在读旧文件时，ReplaceFile 可能短暂
+            # 返回 sharing violation；重试几次比把用户改动作废更稳。
+            last_error: OSError | None = None
+            for attempt in range(5):
+                try:
+                    os.replace(tmp, self.path)
+                    return
+                except OSError as exc:
+                    last_error = exc
+                    time.sleep(0.03 * (attempt + 1))
+            raise last_error if last_error else OSError("theme override write failed")
+        finally:
+            if tmp.exists():
+                try:
+                    tmp.unlink()
+                except OSError:
+                    pass
+
+    @classmethod
+    def _clean_label(cls, label: str) -> str:
+        if not isinstance(label, str):
+            return ""
+        cleaned = re.sub(r"\s+", " ", label).strip()
+        return cleaned[: cls.MAX_LABEL]
+
+
 class MemoryThemeBuilder:
     """从 VectorMemoryStore 构建主题，不修改原始记忆。"""
 
@@ -155,6 +302,7 @@ class MemoryThemeBuilder:
         merge_threshold: float = 0.65,
         bucket_similarity_threshold: float = 0.10,
         bucket_merge_threshold: float = 0.45,
+        overrides: MemoryThemeOverrides | None = None,
     ):
         self.store = store
         self.similarity_threshold = similarity_threshold
@@ -166,8 +314,9 @@ class MemoryThemeBuilder:
         # 会把它们拆成一堆单条簇，最后被最小簇大小过滤掉。
         self.bucket_similarity_threshold = bucket_similarity_threshold
         self.bucket_merge_threshold = bucket_merge_threshold
+        self.overrides = overrides
 
-    def build(self) -> list[MemoryTheme]:
+    def build(self, *, include_hidden: bool = False) -> list[MemoryTheme]:
         memories = [m for m in self.store.memories if m.text.strip()]
         if len(memories) < self.min_cluster_size:
             return []
@@ -199,11 +348,21 @@ class MemoryThemeBuilder:
                 merge_threshold=self.merge_threshold,
             ))
 
+        if self.overrides is not None:
+            self.overrides.apply(themes)
         themes.sort(
-            key=lambda t: (t.count, t.avg_intensity, t.last_ts),
-            reverse=True,
+            key=lambda t: (
+                0 if t.pinned else 1,
+                -t.count,
+                -t.avg_intensity,
+                -t.last_ts,
+            ),
         )
-        return themes[: self.max_themes]
+        visible = [t for t in themes if not t.hidden][: self.max_themes]
+        if not include_hidden:
+            return visible
+        hidden = [t for t in themes if t.hidden]
+        return visible + hidden
 
     @staticmethod
     def _match_topic(text: str) -> str:

@@ -2398,7 +2398,7 @@ body.continuous-on .mic:not(.listening):not(.transcribing) {
 }
 .memory-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
 }
@@ -2411,7 +2411,9 @@ body.continuous-on .mic:not(.listening):not(.transcribing) {
 .memory-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
   min-width: 0;
 }
 .memory-head em {
@@ -2446,6 +2448,10 @@ body.continuous-on .mic:not(.listening):not(.transcribing) {
 .memory-refresh.busy {
   animation: memory-pulse 1.1s ease-in-out infinite;
 }
+.memory-refresh.active {
+  border-color: rgba(79, 240, 200, .55);
+  background: rgba(79, 240, 200, .16);
+}
 @keyframes memory-pulse {
   0%, 100% { opacity: .45; }
   50% { opacity: .9; }
@@ -2454,6 +2460,54 @@ body.continuous-on .mic:not(.listening):not(.transcribing) {
   display: grid;
   gap: 8px;
   margin-top: 10px;
+}
+.memory-theme {
+  display: grid;
+  gap: 0;
+}
+.memory-theme.is-hidden .memory-item {
+  border-style: dashed;
+  opacity: .68;
+}
+.memory-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 5px 2px 0;
+}
+.memory-tool {
+  padding: 3px 7px;
+  border: 1px solid rgba(79, 240, 200, .16);
+  border-radius: 999px;
+  background: rgba(79, 240, 200, .045);
+  color: var(--muted);
+  font: inherit;
+  font-size: 9px;
+  cursor: pointer;
+  transition: color .18s ease, border-color .18s ease, background .18s ease;
+}
+.memory-tool:hover,
+.memory-tool:focus-visible {
+  border-color: rgba(79, 240, 200, .4);
+  background: rgba(79, 240, 200, .1);
+  color: var(--accent);
+  outline: none;
+}
+.memory-show-hidden {
+  width: 100%;
+  padding: 5px 8px;
+  border: 1px dashed rgba(79, 240, 200, .14);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 9px;
+  cursor: pointer;
+}
+.memory-show-hidden:hover {
+  border-color: rgba(79, 240, 200, .32);
+  color: var(--accent);
 }
 .memory-item {
   display: grid;

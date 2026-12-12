@@ -353,6 +353,8 @@ async def store_episode(self, thought: Thought, body_state: BodyState):
 也不把主题写回原始记忆；原始条目仍可被单条召回。为了避免“小明”这个共同词把所有
 经历拉成一条主题，构建前会先按工作台、书架、电量、天气、社交五个领域桶分流，再在
 桶内用更宽松的相似度门槛聚类；每条主题带稳定场景标签（如“工作台与电路板”“书架与阅读”）。
+LIVE 的“管理”模式可改名、置顶、隐藏或恢复主题，调整保存到
+`data/memory_theme_overrides.json`；Animat 每 10 秒检查文件变化并重建主题，隐藏主题不会进入提示词。
 
 #### 4e) 对话侧的具体记忆召回
 
@@ -368,7 +370,7 @@ async def store_episode(self, thought: Thought, body_state: BodyState):
 - [x] Redis 保留用于状态快照和最近情景
 - [x] 记忆去重：同情绪/同类别、10 分钟内相似度 ≥0.90 的经历合并为一条，累加访问次数
 - [x] 遗忘衰减：按 14 天半衰期计算新鲜度；120 天未访问且重要性低于阈值的记忆自动移除
-- [x] 长期记忆主题：`animat/memory_themes.py` + `tests/test_memory_themes.py`，启动时和每 30 分钟构建
+- [x] 长期记忆主题：`animat/memory_themes.py` + `tests/test_memory_themes.py`，启动时和每 30 分钟构建；支持人工改名、置顶、隐藏和恢复
 - [x] 对话侧记忆：`StreamCortex._recall_for_dialogue()` + `tests/test_dialogue_memory.py`
 
 ---

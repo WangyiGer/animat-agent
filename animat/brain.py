@@ -25,7 +25,7 @@ from animat.llm_backend import LocalLLM, create_llm
 from animat.sensor_window import SensorWindow
 from animat.embeddings import HashEmbedder
 from animat.vector_memory import VectorMemoryStore
-from animat.memory_themes import MemoryThemeBuilder
+from animat.memory_themes import MemoryThemeBuilder, MemoryThemeOverrides
 
 logger = logging.getLogger("animat.brain")
 
@@ -80,12 +80,25 @@ class AnimatBrain:
         self.action.embedder = self.embedder
         self.memory_themes = []
         self.stream_cortex.memory_themes = self.memory_themes
+        self.memory_theme_overrides = MemoryThemeOverrides(
+            Path(__file__).resolve().parent.parent / "data" / "memory_theme_overrides.json"
+        )
+        self._theme_overrides_mtime = self._theme_overrides_mtime_ns()
 
         self._running = False
         self._shutdown_done = False
         self._tick_count = 0
         # 意识流看门狗状态（见 _check_cortex_stall）
         self._cortex_stalled = False
+
+    def _theme_overrides_mtime_ns(self) -> int:
+        path = self.memory_theme_overrides.path
+        if path is None:
+            return 0
+        try:
+            return path.stat().st_mtime_ns
+        except OSError:
+            return 0
 
     async def boot(self):
         """启动 Animat 大脑 v2"""
@@ -126,8 +139,12 @@ class AnimatBrain:
         # 长期记忆主题：把最近反复出现的经历收敛成几条摘要，
         # 让它记得"最近总在做什么"，而不是只记得某一句原话。
         try:
-            self.memory_themes = MemoryThemeBuilder(self.vector_memory).build()
+            self.memory_themes = MemoryThemeBuilder(
+                self.vector_memory,
+                overrides=self.memory_theme_overrides,
+            ).build()
             self.stream_cortex.memory_themes = self.memory_themes
+            self._theme_overrides_mtime = self._theme_overrides_mtime_ns()
             logger.info(
                 "Memory themes: %d%s",
                 len(self.memory_themes),
@@ -274,10 +291,30 @@ class AnimatBrain:
                     except Exception:
                         logger.debug("vector memory decay failed", exc_info=True)
 
+                # 用户在前端改名/置顶/隐藏后，文件会被原子替换。这里
+                # 每 10 秒看一次 mtime，让下一轮思维就能用上新标签，
+                # 而不是等 30 分钟的主题重建。
+                if self._tick_count % 100 == 0:
+                    mtime = self._theme_overrides_mtime_ns()
+                    if mtime != self._theme_overrides_mtime:
+                        self._theme_overrides_mtime = mtime
+                        try:
+                            self.memory_themes = MemoryThemeBuilder(
+                                self.vector_memory,
+                                overrides=self.memory_theme_overrides,
+                            ).build()
+                            self.stream_cortex.memory_themes = self.memory_themes
+                            logger.info("Memory themes updated from overrides: %d", len(self.memory_themes))
+                        except Exception:
+                            logger.debug("memory theme override refresh failed", exc_info=True)
+
                 # 每 30 分钟重建一次主题。只读记忆，不写回原始条目。
                 if self._tick_count % 18000 == 0:
                     try:
-                        self.memory_themes = MemoryThemeBuilder(self.vector_memory).build()
+                        self.memory_themes = MemoryThemeBuilder(
+                            self.vector_memory,
+                            overrides=self.memory_theme_overrides,
+                        ).build()
                         self.stream_cortex.memory_themes = self.memory_themes
                         logger.info("Memory themes refreshed: %d", len(self.memory_themes))
                     except Exception:

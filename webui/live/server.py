@@ -12,6 +12,7 @@ import hmac
 import json
 import logging
 import os
+import re
 import secrets
 import subprocess
 import sys
@@ -43,6 +44,7 @@ REDIS_PORT = int(os.getenv("REDIS_PORT", "6379"))
 LAB = ROOT.parents[2]
 AGENT_ROOT = ROOT.parents[1]
 MEMORY_DB = AGENT_ROOT / "data" / "vector_memory.sqlite3"
+MEMORY_THEME_OVERRIDES = AGENT_ROOT / "data" / "memory_theme_overrides.json"
 MEMORY_THEMES_CACHE_SEC = 60.0
 _memory_themes_cache: dict[str, object] = {"at": 0.0, "payload": None}
 _memory_themes_lock = asyncio.Lock()
@@ -583,7 +585,7 @@ def _build_memory_themes_payload() -> dict:
         sys.path.insert(0, str(AGENT_ROOT))
 
     from animat.embeddings import HashEmbedder
-    from animat.memory_themes import MemoryThemeBuilder
+    from animat.memory_themes import MemoryThemeBuilder, MemoryThemeOverrides
     from animat.vector_memory import VectorMemoryStore
 
     store = VectorMemoryStore(
@@ -592,7 +594,10 @@ def _build_memory_themes_payload() -> dict:
         path=str(MEMORY_DB),
     )
     try:
-        themes = MemoryThemeBuilder(store).build()
+        themes = MemoryThemeBuilder(
+            store,
+            overrides=MemoryThemeOverrides(MEMORY_THEME_OVERRIDES),
+        ).build(include_hidden=True)
         return {
             "themes": [theme.to_dict() for theme in themes],
             "updated": int(time.time()),
@@ -615,6 +620,66 @@ async def api_memory_themes_refresh(request: web.Request) -> web.Response:
         raise web.HTTPForbidden(text="cross-site request rejected")
     _cancel_page_shutdown()
     payload = await _get_memory_themes_payload(force=True)
+    return web.json_response(payload)
+
+
+async def api_memory_theme_update(request: web.Request) -> web.Response:
+    """Rename / pin / hide one memory theme bucket."""
+    _require_session(request)
+    if not _same_site(request):
+        raise web.HTTPForbidden(text="cross-site request rejected")
+    topic = request.match_info.get("topic", "")
+    if not re.fullmatch(r"[a-z_]{1,32}", topic):
+        return web.json_response({"error": "非法的主题标识"}, status=400)
+    declared = request.content_length
+    if declared is not None and declared > 8 * 1024:
+        return web.json_response({"error": "请求体太大"}, status=413)
+    try:
+        body = await request.json()
+    except Exception:
+        return web.json_response({"error": "需要 JSON 请求体"}, status=400)
+    if not isinstance(body, dict):
+        return web.json_response({"error": "需要 JSON 对象"}, status=400)
+
+    label = body.get("label")
+    pinned = body.get("pinned")
+    hidden = body.get("hidden")
+    reset_raw = body.get("reset", False)
+    if not isinstance(reset_raw, bool):
+        return web.json_response({"error": "reset 必须是布尔值"}, status=400)
+    reset = reset_raw
+    if label is not None and not isinstance(label, str):
+        return web.json_response({"error": "label 必须是字符串"}, status=400)
+    if label is not None and len(label) > 64:
+        return web.json_response({"error": "label 太长"}, status=400)
+    if pinned is not None and not isinstance(pinned, bool):
+        return web.json_response({"error": "pinned 必须是布尔值"}, status=400)
+    if hidden is not None and not isinstance(hidden, bool):
+        return web.json_response({"error": "hidden 必须是布尔值"}, status=400)
+    if not reset and label is None and pinned is None and hidden is None:
+        return web.json_response({"error": "没有可更新的字段"}, status=400)
+
+    if str(AGENT_ROOT) not in sys.path:
+        sys.path.insert(0, str(AGENT_ROOT))
+    from animat.memory_themes import MemoryThemeOverrides
+
+    overrides = MemoryThemeOverrides(MEMORY_THEME_OVERRIDES)
+    try:
+        await asyncio.to_thread(
+            overrides.update,
+            topic,
+            label=label,
+            pinned=pinned,
+            hidden=hidden,
+            reset=reset,
+        )
+    except OSError:
+        log.warning("memory theme override write failed", exc_info=True)
+        return web.json_response({"error": "主题调整保存失败"}, status=500)
+
+    _cancel_page_shutdown()
+    payload = await _get_memory_themes_payload(force=True)
+    payload["edited"] = topic
     return web.json_response(payload)
 
 
@@ -786,6 +851,7 @@ def main() -> None:
     app.router.add_get("/api/voices", api_voices)
     app.router.add_post("/api/asr", api_asr)
     app.router.add_post("/api/memory/themes/refresh", api_memory_themes_refresh)
+    app.router.add_patch("/api/memory/themes/{topic}", api_memory_theme_update)
     app.router.add_get("/api/tts", api_tts)
     app.router.add_get("/static/app.js", script)
     app.router.add_get("/static/style.css", stylesheet)

@@ -6,7 +6,7 @@
 - 主题提示行干净、带次数，不带 [aloud]/[mutter] 这类模式前缀。
 """
 from animat.embeddings import HashEmbedder
-from animat.memory_themes import MemoryThemeBuilder, build_theme_context
+from animat.memory_themes import MemoryThemeBuilder, MemoryThemeOverrides, build_theme_context
 from animat.vector_memory import VectorMemoryStore
 
 
@@ -143,3 +143,56 @@ def test_domain_buckets_split_workbench_from_bookshelf():
         assert "书架" in labels
     finally:
         store.close()
+
+
+def test_theme_overrides_rename_pin_and_hide(tmp_path):
+    store = _store()
+    try:
+        for text in (
+            "工作台上散着电路板，我要收拾一下",
+            "我站在工作台边，把电路板和螺丝刀归拢",
+            "工作台的焊点凉了，我整理这些板子",
+            "电路板摊在工作台上，我拿盒子把它们收起来",
+            "书架上的书还是老样子，我翻一翻",
+            "我走到书架边，看看这些书",
+            "书架就在手边，我抽出书本，一页页看",
+            "书架边的阅读让我慢慢平静下来",
+        ):
+            store.store(text, text)
+
+        path = tmp_path / "memory_theme_overrides.json"
+        overrides = MemoryThemeOverrides(path)
+        overrides.update("workbench", label="  我的\n工作台  ", pinned=True)
+        overrides.update("bookshelf", hidden=True)
+
+        builder = MemoryThemeBuilder(store, overrides=overrides)
+        visible = builder.build()
+        assert [theme.topic for theme in visible] == ["workbench"]
+        assert visible[0].label == "我的 工作台"
+        assert visible[0].custom_label is True
+        assert visible[0].pinned is True
+        assert visible[0].to_dict()["pinned"] is True
+
+        every = builder.build(include_hidden=True)
+        hidden = next(theme for theme in every if theme.topic == "bookshelf")
+        assert hidden.hidden is True
+        assert hidden.label == "书架与阅读"
+    finally:
+        store.close()
+
+
+def test_theme_override_can_reset_label_and_pin(tmp_path):
+    path = tmp_path / "memory_theme_overrides.json"
+    overrides = MemoryThemeOverrides(path)
+    overrides.update("workbench", label="x" * 40, pinned=True)
+    saved = overrides.load()
+    assert len(saved["themes"]["workbench"]["label"]) == MemoryThemeOverrides.MAX_LABEL
+    assert saved["themes"]["workbench"]["pinned"] is True
+
+    overrides.update("workbench", label="", pinned=False)
+    saved = overrides.load()
+    assert "label" not in saved["themes"]["workbench"]
+    assert saved["themes"]["workbench"]["pinned"] is False
+
+    overrides.update("workbench", reset=True)
+    assert overrides.load()["themes"] == {}

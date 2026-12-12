@@ -48,6 +48,7 @@
     presenceText: $("presenceText"),
     memoryThemes: $("memoryThemes"),
     memoryRefresh: $("memoryRefresh"),
+    memoryManage: $("memoryManage"),
     memoryMeta: $("memoryMeta"),
     memoryThemeList: $("memoryThemeList"),
   };
@@ -103,6 +104,10 @@
   let reconnectTimer = null;
   let toastTimer = null;
   let thoughtCount = 0;
+  let memoryPayload = null;
+  let memoryManageMode = false;
+  let memoryShowHidden = false;
+  let memoryEditBusy = false;
 
   /* ── 稳态条 ── */
   const vitalEls = {};
@@ -212,16 +217,24 @@
 
   function renderMemoryThemes(data) {
     if (!els.memoryThemes || !els.memoryThemeList) return;
-    const themes = Array.isArray(data && data.themes) ? data.themes.slice(0, 4) : [];
-    if (!themes.length) {
+    memoryPayload = data && Array.isArray(data.themes) ? data : null;
+    const allThemes = memoryPayload ? memoryPayload.themes : [];
+    if (!allThemes.length) {
       els.memoryThemes.hidden = true;
       return;
     }
     els.memoryThemes.hidden = false;
-    const maxCount = Math.max(...themes.map((t) => Number(t.count) || 0), 1);
+    const visibleThemes = allThemes.filter((theme) => !theme.hidden);
+    const hiddenThemes = allThemes.filter((theme) => theme.hidden);
+    if (!hiddenThemes.length) memoryShowHidden = false;
+    const shownThemes = memoryShowHidden ? visibleThemes.concat(hiddenThemes) : visibleThemes;
+    const maxCount = Math.max(...shownThemes.map((t) => Number(t.count) || 0), 1);
     const list = document.createElement("div");
-    for (const theme of themes) {
+    for (const theme of shownThemes) {
       const count = Number(theme.count) || 0;
+      const wrapper = document.createElement("div");
+      wrapper.className = theme.hidden ? "memory-theme is-hidden" : "memory-theme";
+
       const item = document.createElement("button");
       item.type = "button";
       item.className = "memory-item";
@@ -232,10 +245,17 @@
       label.textContent = theme.label || "未命名主题";
 
       const meta = document.createElement("span");
-      meta.textContent = `${count} 次 · ${moodLabel(theme.dominant_emotion)}`;
+      const flags = [
+        theme.pinned ? "置顶" : "",
+        theme.hidden ? "已隐藏" : "",
+        theme.custom_label ? "自定义名" : "",
+      ].filter(Boolean);
+      meta.textContent = `${count} 次 · ${moodLabel(theme.dominant_emotion)}${flags.length ? " · " + flags.join(" · ") : ""}`;
 
       const summary = document.createElement("small");
-      summary.textContent = theme.summary || "";
+      summary.textContent = theme.hidden
+        ? "已隐藏，不参与当前意识流提示"
+        : (theme.summary || "");
 
       const bar = document.createElement("span");
       bar.className = "memory-bar";
@@ -257,15 +277,107 @@
         item.classList.toggle("open", open);
         item.setAttribute("aria-expanded", String(open));
       });
-      list.appendChild(item);
+
+      wrapper.appendChild(item);
+      if (memoryManageMode && theme.topic) {
+        const tools = document.createElement("div");
+        tools.className = "memory-tools";
+        const makeTool = (text, action) => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "memory-tool";
+          button.textContent = text;
+          button.addEventListener("click", action);
+          return button;
+        };
+        tools.append(
+          makeTool("改名", () => renameMemoryTheme(theme)),
+          makeTool(theme.pinned ? "取消置顶" : "置顶", () => patchMemoryTheme(
+            theme.topic,
+            { pinned: !theme.pinned },
+            theme.pinned ? "已取消置顶" : "主题已置顶",
+          )),
+          makeTool(theme.hidden ? "恢复" : "隐藏", () => patchMemoryTheme(
+            theme.topic,
+            { hidden: !theme.hidden },
+            theme.hidden ? "主题已恢复" : "主题已隐藏",
+          )),
+        );
+        if (theme.custom_label) {
+          tools.append(makeTool("恢复命名", () => patchMemoryTheme(theme.topic, { label: "" }, "已恢复自动命名")));
+        }
+        wrapper.appendChild(tools);
+      }
+      list.appendChild(wrapper);
+    }
+    if (hiddenThemes.length) {
+      const toggle = document.createElement("button");
+      toggle.type = "button";
+      toggle.className = "memory-show-hidden";
+      toggle.textContent = memoryShowHidden
+        ? "收起已隐藏"
+        : `显示已隐藏（${hiddenThemes.length}）`;
+      toggle.addEventListener("click", () => {
+        memoryShowHidden = !memoryShowHidden;
+        renderMemoryThemes(memoryPayload);
+      });
+      list.appendChild(toggle);
     }
     els.memoryThemeList.replaceChildren(...list.children);
     if (els.memoryMeta) {
-      const updated = Number(data.updated) ? new Date(Number(data.updated) * 1000) : null;
+      const updated = Number(memoryPayload && memoryPayload.updated)
+        ? new Date(Number(memoryPayload.updated) * 1000)
+        : null;
       els.memoryMeta.textContent = updated
         ? `整理于 ${updated.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })}`
         : "每 30 分钟整理一次";
     }
+  }
+
+  async function patchMemoryTheme(topic, patch, successText) {
+    if (memoryEditBusy) return;
+    memoryEditBusy = true;
+    try {
+      const response = await fetch(`/api/memory/themes/${encodeURIComponent(topic)}`, {
+        method: "PATCH",
+        credentials: "same-origin",
+        cache: "no-store",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(patch),
+      });
+      let payload = null;
+      try {
+        payload = await response.json();
+      } catch (err) {
+        payload = null;
+      }
+      if (!response.ok) {
+        throw new Error((payload && payload.error) || `HTTP ${response.status}`);
+      }
+      if (payload && Array.isArray(payload.themes)) renderMemoryThemes(payload);
+      toast(successText);
+    } catch (err) {
+      toast(err.message || "主题调整失败", 3000);
+    } finally {
+      memoryEditBusy = false;
+    }
+  }
+
+  function renameMemoryTheme(theme) {
+    const next = window.prompt("给这个主题起个名字（留空恢复自动命名）", theme.label || "");
+    if (next === null) return;
+    const label = next.trim().slice(0, 24);
+    patchMemoryTheme(theme.topic, { label }, label ? "主题已改名" : "已恢复自动命名");
+  }
+
+  function setMemoryManageMode(value) {
+    memoryManageMode = Boolean(value);
+    if (els.memoryManage) {
+      els.memoryManage.textContent = memoryManageMode ? "完成" : "管理";
+      els.memoryManage.classList.toggle("active", memoryManageMode);
+      els.memoryManage.setAttribute("aria-pressed", String(memoryManageMode));
+    }
+    if (memoryPayload) renderMemoryThemes(memoryPayload);
   }
 
   async function refreshMemoryThemes() {
@@ -1641,6 +1753,9 @@
 
   if (els.memoryRefresh) {
     els.memoryRefresh.addEventListener("click", refreshMemoryThemes);
+  }
+  if (els.memoryManage) {
+    els.memoryManage.addEventListener("click", () => setMemoryManageMode(!memoryManageMode));
   }
 
   if (els.vitalsToggle && els.vitals) {

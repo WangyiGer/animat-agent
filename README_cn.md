@@ -283,7 +283,7 @@ animat-agent/
 └── LICENSE
 ```
 
-> 测试基线：`python -m pytest tests -q` 当前为 **71 passed**。`tests/scenarios/` 覆盖电量生命周期、混合情感、自发行为与记忆检索三类场景；这些场景测试不依赖 MQTT/Redis/LLM，可在几秒内跑完。
+> 测试基线：`python -m pytest tests -q` 当前为 **73 passed**。`tests/scenarios/` 覆盖电量生命周期、混合情感、自发行为与记忆检索三类场景；这些场景测试不依赖 MQTT/Redis/LLM，可在几秒内跑完。
 
 > 实现状态：Phase 1 / 2 / 3 / 4 / 5 已集成到运行中的 agent；Phase 2（AttentionModulator）已接入
 > `stream_cortex.py`（每轮自发思维都计算 logit bias 并传入推理），与 v0.1 稳态文本调制并存。
@@ -295,7 +295,9 @@ animat-agent/
 > 自发思维和对话回复都会先看到“最近反复在经历什么”；对话时还会用对方这句话检索最多 4 条
 > 具体经历，语义相似度低于 0.20 的不注入。LIVE 页面通过 `/api/memory/themes` 把它们显示在
 > “长期记忆”小面板里，点主题可展开代表记忆，点“整理”会调用
-> `/api/memory/themes/refresh` 立即重建，不必等缓存过期。详见 `README.md` 的 Roadmap 表与 `docs/ROADMAP_v0.2.md`。
+> `/api/memory/themes/refresh` 立即重建，不必等缓存过期；“管理”模式支持改名、置顶、
+> 隐藏和恢复，调整写入 `data/memory_theme_overrides.json`，Animat 每 10 秒检查一次文件变化。
+> 详见 `README.md` 的 Roadmap 表与 `docs/ROADMAP_v0.2.md`。
 
 ## MQTT Topic 通路
 
