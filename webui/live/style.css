@@ -2740,6 +2740,14 @@ body.continuous-on .mic:not(.listening):not(.transcribing) {
   white-space: pre-wrap;
   word-break: break-word;
 }
+.memory-record mark {
+  padding: 0 2px;
+  border-radius: 2px;
+  background: rgba(79, 240, 200, .22);
+  color: #eafff9;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
 .memory-record small {
   display: block;
   margin-top: 4px;

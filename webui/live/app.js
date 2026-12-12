@@ -527,6 +527,35 @@
     });
   }
 
+  function escapeRegExp(value) {
+    return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+
+  function highlightText(parent, text, query) {
+    const raw = String(text || "");
+    const terms = String(query || "").trim().split(/\s+/).filter(Boolean).slice(0, 8);
+    if (!terms.length) {
+      parent.textContent = raw;
+      return;
+    }
+    const pattern = new RegExp(terms.map(escapeRegExp).join("|"), "gi");
+    let cursor = 0;
+    for (const match of raw.matchAll(pattern)) {
+      if (!match[0]) continue;
+      if (match.index > cursor) {
+        parent.appendChild(document.createTextNode(raw.slice(cursor, match.index)));
+      }
+      const mark = document.createElement("mark");
+      mark.textContent = match[0];
+      parent.appendChild(mark);
+      cursor = match.index + match[0].length;
+    }
+    if (cursor < raw.length) {
+      parent.appendChild(document.createTextNode(raw.slice(cursor)));
+    }
+    if (!cursor && !parent.childNodes.length) parent.textContent = raw;
+  }
+
   function renderMemoryRecord(memory) {
     const row = document.createElement("article");
     row.className = "memory-record";
@@ -545,12 +574,12 @@
     const summary = document.createElement("p");
     const text = String(memory.summary || "").trim();
     const raw = String(memory.text || "").trim();
-    summary.textContent = text || raw || "（这条记忆没有留下文字）";
+    highlightText(summary, text || raw || "（这条记忆没有留下文字）", memoryDrawerQuery);
 
     row.append(head, summary);
     if (raw && text && raw !== text) {
       const extra = document.createElement("small");
-      extra.textContent = raw;
+      highlightText(extra, raw, memoryDrawerQuery);
       row.appendChild(extra);
     }
     return row;
