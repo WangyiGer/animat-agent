@@ -62,6 +62,7 @@
     memoryDrawerSearch: $("memoryDrawerSearch"),
     memoryDrawerSearchClear: $("memoryDrawerSearchClear"),
     memoryDrawerEmotions: $("memoryDrawerEmotions"),
+    memoryDrawerSort: $("memoryDrawerSort"),
   };
 
   const liveState = (window.NLB_LIVE = window.NLB_LIVE || {
@@ -127,6 +128,7 @@
   let memoryDrawerController = null;
   let memoryDrawerQuery = "";
   let memoryDrawerEmotion = "";
+  let memoryDrawerSort = "time";
   let memoryDrawerSearchTimer = null;
 
   /* ── 稳态条 ── */
@@ -416,6 +418,16 @@
     }
   }
 
+  function updateMemorySortControl() {
+    if (!els.memoryDrawerSort) return;
+    els.memoryDrawerSort.hidden = !memoryDrawerQuery;
+    for (const button of els.memoryDrawerSort.querySelectorAll("button[data-sort]")) {
+      const active = button.dataset.sort === memoryDrawerSort;
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-pressed", String(active));
+    }
+  }
+
   function renderMemoryEmotionChips(payload) {
     if (!els.memoryDrawerEmotions) return;
     const facets = Array.isArray(payload.emotions) ? payload.emotions.slice() : [];
@@ -466,8 +478,10 @@
       reset.addEventListener("click", () => {
         memoryDrawerQuery = "";
         memoryDrawerEmotion = "";
+        memoryDrawerSort = "time";
         if (els.memoryDrawerSearch) els.memoryDrawerSearch.value = "";
         updateMemorySearchClear();
+        updateMemorySortControl();
         reloadMemoryDrawer();
       });
       box.appendChild(reset);
@@ -493,6 +507,8 @@
     updateMemorySearchClear();
     if (next === memoryDrawerQuery) return;
     memoryDrawerQuery = next;
+    if (!memoryDrawerQuery) memoryDrawerSort = "time";
+    updateMemorySortControl();
     reloadMemoryDrawer();
   }
 
@@ -605,6 +621,7 @@
       const params = new URLSearchParams({ limit: "20", offset: String(offset) });
       if (memoryDrawerQuery) params.set("q", memoryDrawerQuery);
       if (memoryDrawerEmotion) params.set("emotion", memoryDrawerEmotion);
+      if (memoryDrawerSort === "relevance" && memoryDrawerQuery) params.set("sort", "relevance");
       const response = await fetch(
         `/api/memory/themes/${encodeURIComponent(memoryDrawerTopic)}/memories?${params.toString()}`,
         {
@@ -645,9 +662,12 @@
         els.memoryDrawerSub.textContent = `${titleTotal}${payload.hidden ? " · 已隐藏" : ""}`;
       }
       renderMemoryEmotionChips(payload);
+      memoryDrawerSort = payload.sort === "relevance" ? "relevance" : "time";
+      updateMemorySortControl();
       if (els.memoryDrawerStatus) {
         const filteredNote = payload.has_filters ? " · 已筛选" : "";
-        els.memoryDrawerStatus.textContent = `已显示 ${Math.min(memoryDrawerOffset, memoryDrawerTotal)} / ${memoryDrawerTotal}${filteredNote}`;
+        const sortNote = payload.sort === "relevance" ? " · 按相关度" : "";
+        els.memoryDrawerStatus.textContent = `已显示 ${Math.min(memoryDrawerOffset, memoryDrawerTotal)} / ${memoryDrawerTotal}${sortNote}${filteredNote}`;
       }
       if (els.memoryDrawerMore) {
         els.memoryDrawerMore.hidden = !payload.has_more;
@@ -684,8 +704,10 @@
     memoryDrawerTotal = Number(theme.count) || 0;
     memoryDrawerQuery = "";
     memoryDrawerEmotion = "";
+    memoryDrawerSort = "time";
     if (els.memoryDrawerSearch) els.memoryDrawerSearch.value = "";
     updateMemorySearchClear();
+    updateMemorySortControl();
     if (els.memoryDrawerEmotions) els.memoryDrawerEmotions.replaceChildren();
     els.memoryOverlay.hidden = false;
     els.memoryDrawerList.replaceChildren();
@@ -2133,7 +2155,9 @@
         event.stopPropagation();
         els.memoryDrawerSearch.value = "";
         memoryDrawerQuery = "";
+        memoryDrawerSort = "time";
         updateMemorySearchClear();
+        updateMemorySortControl();
         reloadMemoryDrawer();
       }
     });
@@ -2143,9 +2167,22 @@
       if (!els.memoryDrawerSearch) return;
       els.memoryDrawerSearch.value = "";
       memoryDrawerQuery = "";
+      memoryDrawerSort = "time";
       updateMemorySearchClear();
+      updateMemorySortControl();
       reloadMemoryDrawer();
       els.memoryDrawerSearch.focus();
+    });
+  }
+  if (els.memoryDrawerSort) {
+    els.memoryDrawerSort.addEventListener("click", (event) => {
+      const button = event.target.closest("button[data-sort]");
+      if (!button || !memoryDrawerQuery) return;
+      const next = button.dataset.sort === "relevance" ? "relevance" : "time";
+      if (next === memoryDrawerSort) return;
+      memoryDrawerSort = next;
+      updateMemorySortControl();
+      reloadMemoryDrawer();
     });
   }
   if (els.memoryOverlay) {

@@ -2631,13 +2631,45 @@ body.continuous-on .mic:not(.listening):not(.transcribing) {
 }
 .memory-drawer-search button:hover { background: rgba(79, 240, 200, .16); color: var(--accent); }
 .memory-drawer-search button[hidden] { display: none; }
+.memory-drawer-filterline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
 .memory-emotions {
   display: flex;
+  flex: 1;
+  min-width: 0;
   gap: 5px;
   overflow-x: auto;
   padding: 1px 0 2px;
   scrollbar-width: thin;
 }
+.memory-sort {
+  flex: none;
+  display: flex;
+  overflow: hidden;
+  border: 1px solid rgba(108, 182, 255, .18);
+  border-radius: 999px;
+  background: rgba(108, 182, 255, .04);
+}
+.memory-sort[hidden] { display: none; }
+.memory-sort button {
+  padding: 3px 7px;
+  border: 0;
+  background: transparent;
+  color: #7893a5;
+  font: inherit;
+  font-size: 9px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.memory-sort button.active {
+  background: rgba(79, 240, 200, .13);
+  color: var(--accent);
+}
+.memory-sort button:hover { color: var(--text); }
 .memory-emotion {
   flex: none;
   padding: 3px 8px;

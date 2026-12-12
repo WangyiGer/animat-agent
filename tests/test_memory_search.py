@@ -1,4 +1,9 @@
-from animat.memory_search import emotion_facets, filter_memory_items, normalize_query
+from animat.memory_search import (
+    emotion_facets,
+    filter_memory_items,
+    normalize_query,
+    rank_memory_items,
+)
 
 
 ITEMS = [
@@ -39,3 +44,23 @@ def test_emotion_facets_sort_by_count_then_name():
 
 def test_empty_filters_keep_every_item():
     assert filter_memory_items(ITEMS) == ITEMS
+
+
+def test_rank_prioritizes_more_hits_over_newer_timestamp():
+    items = [
+        {"id": "newer", "summary": "电路板", "text": "", "timestamp": 200},
+        {"id": "older", "summary": "电路板电路板", "text": "电路板", "timestamp": 100},
+    ]
+    assert [item["id"] for item in rank_memory_items(items, "电路板")] == ["older", "newer"]
+
+
+def test_rank_uses_newest_as_tie_breaker():
+    items = [
+        {"id": "old", "summary": "电路板", "text": "", "timestamp": 100},
+        {"id": "new", "summary": "电路板", "text": "", "timestamp": 200},
+    ]
+    assert [item["id"] for item in rank_memory_items(items, "电路板")] == ["new", "old"]
+
+
+def test_rank_without_query_keeps_input_order():
+    assert rank_memory_items(ITEMS, "") == ITEMS

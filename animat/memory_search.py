@@ -55,3 +55,32 @@ def emotion_facets(items: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
         {"name": name, "count": count}
         for name, count in sorted(counter.items(), key=lambda pair: (-pair[1], pair[0]))
     ]
+
+
+def _term_score(item: Mapping[str, Any], terms: list[str]) -> int:
+    summary = str(item.get("summary") or "").casefold()
+    text = str(item.get("text") or "").casefold()
+    category = str(item.get("category") or "").casefold()
+    score = 0
+    for term in terms:
+        # 摘要是压缩后的主线，命中权重高于原文和分类。
+        score += summary.count(term) * 3
+        score += text.count(term)
+        score += category.count(term)
+    return score
+
+
+def rank_memory_items(items: Iterable[Mapping[str, Any]], query: str) -> list[Mapping[str, Any]]:
+    """Sort search matches by relevance, newest first inside equal scores."""
+    terms = [term.casefold() for term in normalize_query(query).split()]
+    if not terms:
+        return list(items)
+
+    def sort_key(item: Mapping[str, Any]) -> tuple[int, float]:
+        try:
+            timestamp = float(item.get("timestamp") or 0)
+        except (TypeError, ValueError):
+            timestamp = 0.0
+        return -_term_score(item, terms), -timestamp
+
+    return sorted(items, key=sort_key)

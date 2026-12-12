@@ -704,15 +704,18 @@ def _filter_memory_theme_members(
     *,
     query: str,
     emotion: str,
+    sort: str,
 ) -> tuple[list[dict], int, list[dict]]:
     """Filter a cached theme stream without re-clustering or re-reading SQLite."""
     if str(AGENT_ROOT) not in sys.path:
         sys.path.insert(0, str(AGENT_ROOT))
-    from animat.memory_search import emotion_facets, filter_memory_items
+    from animat.memory_search import emotion_facets, filter_memory_items, rank_memory_items
 
     query_matches = filter_memory_items(payload["items"], query=query)
     facets = emotion_facets(query_matches)
     filtered = filter_memory_items(query_matches, emotion=emotion)
+    if sort == "relevance" and query:
+        filtered = rank_memory_items(filtered, query)
     return filtered, len(query_matches), facets
 
 
@@ -836,6 +839,11 @@ async def api_memory_theme_memories(request: web.Request) -> web.Response:
     emotion = (request.query.get("emotion", "") or "").strip().upper()
     if emotion and not re.fullmatch(r"[A-Z_]{1,24}", emotion):
         return web.json_response({"error": "非法的情绪筛选值"}, status=400)
+    sort = (request.query.get("sort", "time") or "time").strip().lower()
+    if sort not in {"time", "relevance"}:
+        return web.json_response({"error": "sort 只能是 time 或 relevance"}, status=400)
+    if sort == "relevance" and not query:
+        return web.json_response({"error": "相关度排序需要搜索词"}, status=400)
 
     try:
         payload, cached = await _get_memory_theme_members_payload(topic)
@@ -849,6 +857,7 @@ async def api_memory_theme_memories(request: web.Request) -> web.Response:
         payload,
         query=query,
         emotion=emotion,
+        sort=sort,
     )
     total = len(items)
     page = items[offset : offset + limit]
@@ -863,6 +872,7 @@ async def api_memory_theme_memories(request: web.Request) -> web.Response:
         "limit": limit,
         "q": query,
         "emotion": emotion,
+        "sort": sort,
         "has_filters": bool(query or emotion),
         "emotions": emotions,
         "items": page,

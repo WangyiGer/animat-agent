@@ -5,7 +5,7 @@
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Live](https://img.shields.io/badge/LIVE-127.0.0.1%3A8090-00C2A8)](http://127.0.0.1:8090/)
-[![Tests](https://img.shields.io/badge/tests-80%20passed-brightgreen)](tests/)
+[![Tests](https://img.shields.io/badge/tests-83%20passed-brightgreen)](tests/)
 
 Animat 不是“问一句答一句”的聊天机器人。它把 LLM 放进一个持续运行的身体里：有电量、温度、触摸、声音与视觉输入，有恐惧、好奇、孤独、舒适与敌意等内在回路，也有会随时间遗忘和重新浮现的记忆。
 
@@ -236,7 +236,7 @@ LIVE 服务默认监听 `127.0.0.1:8090`：
 | `GET` | `/ws` | 体征、思维、说话、环境事件 WebSocket |
 | `GET` | `/api/health` | MQTT、ASR、TTS 与运行时健康状态 |
 | `GET` | `/api/memory/themes` | 长期记忆主题（60 秒缓存） |
-| `GET` | `/api/memory/themes/{topic}/memories?limit=20&offset=0&q=电路&emotion=PANIC` | 某个主题下的完整记忆流，支持关键词（多词 AND）与情绪筛选，分页返回（60 秒缓存） |
+| `GET` | `/api/memory/themes/{topic}/memories?limit=20&offset=0&q=电路&emotion=PANIC&sort=relevance` | 某个主题下的完整记忆流，支持关键词（多词 AND）、情绪筛选和时间/相关度排序，分页返回（60 秒缓存） |
 | `POST` | `/api/memory/themes/refresh` | 立即重建长期记忆主题，返回最新结果 |
 | `POST` | `/api/memory/themes/undo` | 撤销最近一次主题调整 |
 | `PATCH` | `/api/memory/themes/{topic}` | 重命名、置顶、隐藏或恢复某个主题；写入 `data/memory_theme_overrides.json` |
@@ -259,14 +259,14 @@ curl "http://127.0.0.1:8090/api/tts?text=你好，我是数字生命。&voice=lo
 pytest -q
 ```
 
-当前基线为 **80 passed**，覆盖：
+当前基线为 **83 passed**，覆盖：
 
 - 稳态与情绪混合
 - 生命周期：电量下降 → 恐惧 → 充电恢复
 - 自发行为与主动表达
 - 向量记忆写入、召回、去重、遗忘
 - 长期记忆主题聚类（先按工作台/书架/电量/天气/社交分桶，再在桶内聚类）
-- 主题记忆流搜索、多词匹配与情绪筛选
+- 主题记忆流搜索、多词匹配、情绪筛选与相关度排序
 - 注意力 token 聚类与调制器重建
 - 本地 TTS、对话记忆、运行时加固
 
@@ -289,7 +289,7 @@ pytest -q
 - 3D 人物与语音链路已接入 LIVE 页面；前端 `assets/` 约 58MB，包含 VRM 模型与 Three.js bundle。
 - 实际部署可以使用云端 OpenAI 兼容接口；本地 GGUF + GPU 推理是可选路径，不是当前默认运行方式。
 - 传感器目前以模拟器为主，尚未接入真实触觉、听觉、视觉硬件。
-- 长期记忆主题按工作台、书架、电量、天气、社交五个领域先分桶再聚类，LIVE 面板可展开代表记忆、点“全部”翻看该主题完整记忆流，并在记忆流内按关键词和情绪筛选，命中的关键词会在摘要和原文中高亮；支持手动触发重建、改名/置顶/隐藏和撤销，调整会持久化，Animat 在 10 秒内重新读取。
+- 长期记忆主题按工作台、书架、电量、天气、社交五个领域先分桶再聚类，LIVE 面板可展开代表记忆、点“全部”翻看该主题完整记忆流，并在记忆流内按关键词和情绪筛选、切换时间/相关度排序，命中的关键词会在摘要和原文中高亮；支持手动触发重建、改名/置顶/隐藏和撤销，调整会持久化，Animat 在 10 秒内重新读取。
 - `hostility` 回路已扩充到约 45 个候选词，启动时会自动吸收与当前 tokenizer 匹配的词。
 
 ---
