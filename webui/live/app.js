@@ -512,7 +512,11 @@
       }
     } catch (err) {
       if (err.name === "AbortError" || requestId !== memoryDrawerRequestId) return;
-      if (els.memoryDrawerStatus) els.memoryDrawerStatus.textContent = "加载失败，稍后再试";
+      if (els.memoryDrawerStatus) els.memoryDrawerStatus.textContent = "加载失败，点击重试";
+      if (els.memoryDrawerMore) {
+        els.memoryDrawerMore.hidden = false;
+        els.memoryDrawerMore.textContent = "重试";
+      }
       toast(err.message || "主题记忆加载失败", 3000);
     } finally {
       if (requestId === memoryDrawerRequestId) {

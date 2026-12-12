@@ -46,8 +46,11 @@ AGENT_ROOT = ROOT.parents[1]
 MEMORY_DB = AGENT_ROOT / "data" / "vector_memory.sqlite3"
 MEMORY_THEME_OVERRIDES = AGENT_ROOT / "data" / "memory_theme_overrides.json"
 MEMORY_THEMES_CACHE_SEC = 60.0
+MEMORY_THEME_MEMBERS_CACHE_SEC = 60.0
 _memory_themes_cache: dict[str, object] = {"at": 0.0, "payload": None}
 _memory_themes_lock = asyncio.Lock()
+_memory_theme_members_cache: dict[str, dict[str, object]] = {}
+_memory_theme_members_lock = asyncio.Lock()
 ASR_MODEL_DIR = Path(os.getenv("ASR_MODEL_DIR", str(LAB / "models" / "sensevoice-sherpa")))
 ASR = SenseVoiceASR(ASR_MODEL_DIR)
 TTS = EdgeTTS(ROOT / "cache" / "tts")
@@ -669,6 +672,33 @@ def _build_memory_theme_members_payload(topic: str) -> dict | None:
         store.close()
 
 
+async def _get_memory_theme_members_payload(topic: str) -> tuple[dict | None, bool]:
+    now = time.monotonic()
+    cached = _memory_theme_members_cache.get(topic)
+    if cached is not None and now - float(cached["at"] or 0.0) < MEMORY_THEME_MEMBERS_CACHE_SEC:
+        return cached["payload"], True
+
+    async with _memory_theme_members_lock:
+        now = time.monotonic()
+        cached = _memory_theme_members_cache.get(topic)
+        if cached is not None and now - float(cached["at"] or 0.0) < MEMORY_THEME_MEMBERS_CACHE_SEC:
+            return cached["payload"], True
+        payload = await asyncio.to_thread(_build_memory_theme_members_payload, topic)
+        if payload is not None:
+            _memory_theme_members_cache[topic] = {
+                "at": time.monotonic(),
+                "payload": payload,
+            }
+        return payload, False
+
+
+def _invalidate_memory_theme_caches() -> None:
+    """主题被编辑后，主题摘要和完整成员都必须立刻失效。"""
+    _memory_themes_cache["at"] = 0.0
+    _memory_themes_cache["payload"] = None
+    _memory_theme_members_cache.clear()
+
+
 async def api_memory_themes(_: web.Request) -> web.Response:
     """Small, cached view of long-term themes for the LIVE page."""
     _cancel_page_shutdown()
@@ -682,6 +712,7 @@ async def api_memory_themes_refresh(request: web.Request) -> web.Response:
     if not _same_site(request):
         raise web.HTTPForbidden(text="cross-site request rejected")
     _cancel_page_shutdown()
+    _invalidate_memory_theme_caches()
     payload = await _get_memory_themes_payload(force=True)
     return web.json_response(payload)
 
@@ -701,6 +732,7 @@ async def api_memory_themes_undo(request: web.Request) -> web.Response:
     if not entry:
         return web.json_response({"error": "没有可撤销的主题调整"}, status=409)
 
+    _invalidate_memory_theme_caches()
     payload = await _get_memory_themes_payload(force=True)
     payload["undo"] = entry
     return web.json_response(payload)
@@ -757,6 +789,7 @@ async def api_memory_theme_update(request: web.Request) -> web.Response:
         return web.json_response({"error": "主题调整保存失败"}, status=500)
 
     _cancel_page_shutdown()
+    _invalidate_memory_theme_caches()
     payload = await _get_memory_themes_payload(force=True)
     payload["edited"] = topic
     return web.json_response(payload)
@@ -781,7 +814,7 @@ async def api_memory_theme_memories(request: web.Request) -> web.Response:
         return web.json_response({"error": "offset 超出范围"}, status=400)
 
     try:
-        payload = await asyncio.to_thread(_build_memory_theme_members_payload, topic)
+        payload, cached = await _get_memory_theme_members_payload(topic)
     except Exception:
         log.warning("memory theme members endpoint failed", exc_info=True)
         return web.json_response({"error": "主题记忆读取失败"}, status=500)
@@ -799,6 +832,7 @@ async def api_memory_theme_memories(request: web.Request) -> web.Response:
         "limit": limit,
         "items": items,
         "has_more": offset + len(items) < total,
+        "cached": cached,
     })
 
 

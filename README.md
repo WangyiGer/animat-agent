@@ -235,7 +235,7 @@ LIVE 服务默认监听 `127.0.0.1:8090`：
 | `GET` | `/ws` | 体征、思维、说话、环境事件 WebSocket |
 | `GET` | `/api/health` | MQTT、ASR、TTS 与运行时健康状态 |
 | `GET` | `/api/memory/themes` | 长期记忆主题（60 秒缓存） |
-| `GET` | `/api/memory/themes/{topic}/memories?limit=20&offset=0` | 某个主题下的完整记忆流，分页返回 |
+| `GET` | `/api/memory/themes/{topic}/memories?limit=20&offset=0` | 某个主题下的完整记忆流，分页返回（60 秒缓存） |
 | `POST` | `/api/memory/themes/refresh` | 立即重建长期记忆主题，返回最新结果 |
 | `POST` | `/api/memory/themes/undo` | 撤销最近一次主题调整 |
 | `PATCH` | `/api/memory/themes/{topic}` | 重命名、置顶、隐藏或恢复某个主题；写入 `data/memory_theme_overrides.json` |
