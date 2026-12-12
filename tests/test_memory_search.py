@@ -2,6 +2,7 @@ from animat.memory_search import (
     emotion_facets,
     filter_memory_items,
     filter_memory_items_by_theme,
+    filter_memory_items_since,
     normalize_query,
     rank_memory_items,
     theme_facets,
@@ -80,3 +81,18 @@ def test_theme_facets_count_by_topic_with_labels():
         {"topic": "workbench", "label": "工作台与电路板", "count": 2},
         {"topic": "bookshelf", "label": "书架与阅读", "count": 1},
     ]
+
+
+def test_filter_since_keeps_recent_items_and_skips_bad_timestamps():
+    items = [
+        {"id": "old", "timestamp": 100},
+        {"id": "new", "timestamp": 200},
+        {"id": "bad", "timestamp": "not-a-number"},
+    ]
+    assert [item["id"] for item in filter_memory_items_since(items, 150)] == ["new"]
+    assert filter_memory_items_since(items, None) == items
+
+
+def test_filter_since_accepts_numeric_strings_and_zero_cutoff():
+    items = [{"id": "one", "timestamp": "1700000000"}]
+    assert [item["id"] for item in filter_memory_items_since(items, 0)] == ["one"]

@@ -705,13 +705,20 @@ def _filter_memory_theme_members(
     query: str,
     emotion: str,
     sort: str,
+    since: float | None = None,
 ) -> tuple[list[dict], int, list[dict]]:
     """Filter a cached theme stream without re-clustering or re-reading SQLite."""
     if str(AGENT_ROOT) not in sys.path:
         sys.path.insert(0, str(AGENT_ROOT))
-    from animat.memory_search import emotion_facets, filter_memory_items, rank_memory_items
+    from animat.memory_search import (
+        emotion_facets,
+        filter_memory_items,
+        filter_memory_items_since,
+        rank_memory_items,
+    )
 
     query_matches = filter_memory_items(payload["items"], query=query)
+    query_matches = filter_memory_items_since(query_matches, since)
     facets = emotion_facets(query_matches)
     filtered = filter_memory_items(query_matches, emotion=emotion)
     if sort == "relevance" and query:
@@ -726,19 +733,22 @@ def _filter_global_memory_items(
     emotion: str,
     sort: str,
     theme: str,
+    since: float | None = None,
 ) -> tuple[list[dict], int, int, list[dict], list[dict], str]:
-    """Apply query/emotion/theme filters to the merged global memory list."""
+    """Apply query/emotion/theme/time-range filters to the merged memory list."""
     if str(AGENT_ROOT) not in sys.path:
         sys.path.insert(0, str(AGENT_ROOT))
     from animat.memory_search import (
         emotion_facets,
         filter_memory_items,
         filter_memory_items_by_theme,
+        filter_memory_items_since,
         rank_memory_items,
         theme_facets,
     )
 
     query_matches = filter_memory_items(all_items, query=query)
+    query_matches = filter_memory_items_since(query_matches, since)
     theme_scope = filter_memory_items_by_theme(query_matches, theme)
     emotions = emotion_facets(theme_scope)
     emotion_matches = filter_memory_items(query_matches, emotion=emotion)
@@ -882,6 +892,26 @@ def _parse_memory_stream_pagination(request: web.Request) -> tuple[int, int, str
     return limit, offset, None
 
 
+_MEMORY_RANGES = {
+    "24h": (86400.0, "24 小时"),
+    "7d": (7 * 86400.0, "7 天"),
+    "30d": (30 * 86400.0, "30 天"),
+}
+
+
+def _parse_memory_stream_range(
+    request: web.Request,
+) -> tuple[str, float | None, str, str | None]:
+    value = (request.query.get("range", "all") or "all").strip().lower()
+    if value in ("", "all"):
+        return "all", None, "全部时间", None
+    spec = _MEMORY_RANGES.get(value)
+    if spec is None:
+        return "all", None, "全部时间", "range 只能是 all、24h、7d 或 30d"
+    seconds, label = spec
+    return value, time.time() - seconds, label, None
+
+
 def _parse_memory_theme_filter(request: web.Request) -> tuple[str, str | None]:
     theme = (request.query.get("theme", "") or "").strip()
     if theme and not re.fullmatch(r"[a-z_]{1,32}", theme):
@@ -904,6 +934,9 @@ async def api_memory_theme_memories(request: web.Request) -> web.Response:
     query, emotion, sort, error = _parse_memory_stream_filters(request)
     if error:
         return web.json_response({"error": error}, status=400)
+    range_value, since, range_label, range_error = _parse_memory_stream_range(request)
+    if range_error:
+        return web.json_response({"error": range_error}, status=400)
 
     try:
         payload, cached = await _get_memory_theme_members_payload(topic)
@@ -918,6 +951,7 @@ async def api_memory_theme_memories(request: web.Request) -> web.Response:
         query=query,
         emotion=emotion,
         sort=sort,
+        since=since,
     )
     total = len(items)
     page = items[offset : offset + limit]
@@ -932,8 +966,10 @@ async def api_memory_theme_memories(request: web.Request) -> web.Response:
         "limit": limit,
         "q": query,
         "emotion": emotion,
+        "range": range_value,
+        "range_label": range_label,
         "sort": sort,
-        "has_filters": bool(query or emotion),
+        "has_filters": bool(query or emotion or range_value != "all"),
         "emotions": emotions,
         "items": page,
         "has_more": offset + len(page) < total,
@@ -952,6 +988,9 @@ async def api_memory_theme_memories_export(request: web.Request) -> web.Response
     query, emotion, sort, error = _parse_memory_stream_filters(request)
     if error:
         return web.json_response({"error": error}, status=400)
+    range_value, since, range_label, range_error = _parse_memory_stream_range(request)
+    if range_error:
+        return web.json_response({"error": range_error}, status=400)
 
     try:
         payload, _ = await _get_memory_theme_members_payload(topic)
@@ -970,6 +1009,7 @@ async def api_memory_theme_memories_export(request: web.Request) -> web.Response
         query=query,
         emotion=emotion,
         sort=sort,
+        since=since,
     )
     markdown = render_memory_markdown(
         topic=payload["topic"],
@@ -977,6 +1017,7 @@ async def api_memory_theme_memories_export(request: web.Request) -> web.Response
         items=items,
         query=query,
         emotion=emotion,
+        range_label=range_label if range_value != "all" else "",
         sort=sort,
         all_total=payload["total"],
     )
@@ -1064,6 +1105,9 @@ async def api_memory_search(request: web.Request) -> web.Response:
     theme, theme_error = _parse_memory_theme_filter(request)
     if theme_error:
         return web.json_response({"error": theme_error}, status=400)
+    range_value, since, range_label, range_error = _parse_memory_stream_range(request)
+    if range_error:
+        return web.json_response({"error": range_error}, status=400)
 
     try:
         all_items, all_total = await _get_global_memory_items()
@@ -1076,6 +1120,7 @@ async def api_memory_search(request: web.Request) -> web.Response:
         emotion=emotion,
         sort=sort,
         theme=theme,
+        since=since,
     )
     total = len(items)
     page = items[offset : offset + limit]
@@ -1093,8 +1138,10 @@ async def api_memory_search(request: web.Request) -> web.Response:
         "emotion": emotion,
         "theme": theme,
         "theme_label": theme_label,
+        "range": range_value,
+        "range_label": range_label,
         "sort": sort,
-        "has_filters": bool(query or emotion or theme),
+        "has_filters": bool(query or emotion or theme or range_value != "all"),
         "emotions": emotions,
         "themes": themes,
         "items": page,
@@ -1113,6 +1160,9 @@ async def api_memory_search_export(request: web.Request) -> web.Response:
     theme, theme_error = _parse_memory_theme_filter(request)
     if theme_error:
         return web.json_response({"error": theme_error}, status=400)
+    range_value, since, range_label, range_error = _parse_memory_stream_range(request)
+    if range_error:
+        return web.json_response({"error": range_error}, status=400)
 
     try:
         all_items, all_total = await _get_global_memory_items()
@@ -1125,6 +1175,7 @@ async def api_memory_search_export(request: web.Request) -> web.Response:
         emotion=emotion,
         sort=sort,
         theme=theme,
+        since=since,
     )
     if str(AGENT_ROOT) not in sys.path:
         sys.path.insert(0, str(AGENT_ROOT))
@@ -1137,6 +1188,7 @@ async def api_memory_search_export(request: web.Request) -> web.Response:
         query=query,
         emotion=emotion,
         theme_filter=theme_label if theme else "",
+        range_label=range_label if range_value != "all" else "",
         sort=sort,
         all_total=all_total,
     )

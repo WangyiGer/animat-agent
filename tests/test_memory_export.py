@@ -87,3 +87,14 @@ def test_global_export_records_the_selected_theme_filter():
     )
     assert "- 主题筛选：工作台与电路板" in text
     assert "- 搜索词：电路" in text
+
+
+def test_global_export_records_the_time_range():
+    text = render_memory_markdown(
+        topic="all",
+        label="全部记忆",
+        items=ITEMS[:1],
+        range_label="7 天",
+        all_total=364,
+    )
+    assert "- 时间范围：7 天" in text

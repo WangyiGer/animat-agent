@@ -64,6 +64,7 @@
     memoryDrawerSearchClear: $("memoryDrawerSearchClear"),
     memoryDrawerEmotions: $("memoryDrawerEmotions"),
     memoryDrawerThemes: $("memoryDrawerThemes"),
+    memoryDrawerRange: $("memoryDrawerRange"),
     memoryDrawerSort: $("memoryDrawerSort"),
     memoryDrawerExport: $("memoryDrawerExport"),
   };
@@ -133,6 +134,7 @@
   let memoryDrawerQuery = "";
   let memoryDrawerEmotion = "";
   let memoryDrawerTheme = "";
+  let memoryDrawerRange = "all";
   let memoryDrawerSort = "time";
   let memoryDrawerLoaded = false;
   let memoryExportBusy = false;
@@ -435,6 +437,10 @@
     }
   }
 
+  function updateMemoryRangeControl() {
+    if (els.memoryDrawerRange) els.memoryDrawerRange.value = memoryDrawerRange;
+  }
+
   function updateMemoryExportState() {
     if (!els.memoryDrawerExport) return;
     els.memoryDrawerExport.disabled = (
@@ -541,10 +547,12 @@
         memoryDrawerQuery = "";
         memoryDrawerEmotion = "";
         memoryDrawerTheme = "";
+        memoryDrawerRange = "all";
         memoryDrawerSort = "time";
         if (els.memoryDrawerSearch) els.memoryDrawerSearch.value = "";
         updateMemorySearchClear();
         updateMemorySortControl();
+        updateMemoryRangeControl();
         reloadMemoryDrawer();
       });
       box.appendChild(reset);
@@ -693,6 +701,7 @@
       if (memoryDrawerQuery) params.set("q", memoryDrawerQuery);
       if (memoryDrawerEmotion) params.set("emotion", memoryDrawerEmotion);
       if (memoryDrawerTheme && memoryDrawerMode === "global") params.set("theme", memoryDrawerTheme);
+      if (memoryDrawerRange !== "all") params.set("range", memoryDrawerRange);
       if (memoryDrawerSort === "relevance" && memoryDrawerQuery) params.set("sort", "relevance");
       const endpoint = memoryDrawerMode === "global"
         ? `/api/memory/search?${params.toString()}`
@@ -783,6 +792,7 @@
       if (memoryDrawerQuery) params.set("q", memoryDrawerQuery);
       if (memoryDrawerEmotion) params.set("emotion", memoryDrawerEmotion);
       if (memoryDrawerTheme && memoryDrawerMode === "global") params.set("theme", memoryDrawerTheme);
+      if (memoryDrawerRange !== "all") params.set("range", memoryDrawerRange);
       if (memoryDrawerSort === "relevance" && memoryDrawerQuery) params.set("sort", "relevance");
       const endpoint = memoryDrawerMode === "global"
         ? `/api/memory/search/export?${params.toString()}`
@@ -839,11 +849,13 @@
     memoryDrawerQuery = "";
     memoryDrawerEmotion = "";
     memoryDrawerTheme = "";
+    memoryDrawerRange = "all";
     memoryDrawerSort = "time";
     memoryDrawerLoaded = false;
     if (els.memoryDrawerSearch) els.memoryDrawerSearch.value = "";
     updateMemorySearchClear();
     updateMemorySortControl();
+    updateMemoryRangeControl();
     updateMemoryExportState();
     if (els.memoryDrawerEmotions) els.memoryDrawerEmotions.replaceChildren();
     if (els.memoryDrawerThemes) {
@@ -882,11 +894,13 @@
     memoryDrawerQuery = "";
     memoryDrawerEmotion = "";
     memoryDrawerTheme = "";
+    memoryDrawerRange = "all";
     memoryDrawerSort = "time";
     memoryDrawerLoaded = false;
     if (els.memoryDrawerSearch) els.memoryDrawerSearch.value = "";
     updateMemorySearchClear();
     updateMemorySortControl();
+    updateMemoryRangeControl();
     updateMemoryExportState();
     if (els.memoryDrawerEmotions) els.memoryDrawerEmotions.replaceChildren();
     if (els.memoryDrawerThemes) {
@@ -2360,6 +2374,17 @@
       updateMemorySortControl();
       reloadMemoryDrawer();
       els.memoryDrawerSearch.focus();
+    });
+  }
+  if (els.memoryDrawerRange) {
+    els.memoryDrawerRange.addEventListener("change", () => {
+      const next = ["all", "24h", "7d", "30d"].includes(els.memoryDrawerRange.value)
+        ? els.memoryDrawerRange.value
+        : "all";
+      if (next === memoryDrawerRange) return;
+      memoryDrawerRange = next;
+      updateMemoryRangeControl();
+      reloadMemoryDrawer();
     });
   }
   if (els.memoryDrawerSort) {

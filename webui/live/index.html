@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>ANIMAT · 活着</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='28' fill='%23070b12' stroke='%234ff0c8' stroke-width='3'/%3E%3Ccircle cx='24' cy='28' r='4' fill='%234ff0c8'/%3E%3Ccircle cx='40' cy='28' r='4' fill='%234ff0c8'/%3E%3C/svg%3E" />
-<link rel="stylesheet" href="/static/style.css?v=20261213p" />
+<link rel="stylesheet" href="/static/style.css?v=20261213q" />
 </head>
 <body>
 <div class="app">
@@ -184,6 +184,12 @@
       <div class="memory-drawer-filterline">
         <div id="memoryDrawerEmotions" class="memory-emotions" role="toolbar"
              aria-label="按情绪筛选记忆"></div>
+        <select id="memoryDrawerRange" class="memory-range" aria-label="按时间范围筛选记忆">
+          <option value="all">全部时间</option>
+          <option value="24h">24 小时</option>
+          <option value="7d">7 天</option>
+          <option value="30d">30 天</option>
+        </select>
         <div id="memoryDrawerSort" class="memory-sort" role="group"
              aria-label="记忆排序方式" hidden>
           <button type="button" data-sort="time" class="active">时间</button>
@@ -207,7 +213,7 @@
 </div>
 
 <script src="/static/assets/avatar.bundle.js?v=20261212a" defer></script>
-<script src="/static/app.js?v=20261213p"></script>
+<script src="/static/app.js?v=20261213q"></script>
 <script src="/static/assets/avatar-actions.js?v=20261212a" defer></script>
 <script src="/static/assets/avatar-look.js?v=20261212a" defer></script>
 <script>

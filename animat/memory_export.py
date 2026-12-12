@@ -30,6 +30,7 @@ def render_memory_markdown(
     query: str = "",
     emotion: str = "",
     theme_filter: str = "",
+    range_label: str = "",
     sort: str = "time",
     all_total: int = 0,
     generated_at: datetime | None = None,
@@ -50,6 +51,8 @@ def render_memory_markdown(
         lines.append(f"- 情绪筛选：{emotion}")
     if theme_filter:
         lines.append(f"- 主题筛选：{theme_filter}")
+    if range_label:
+        lines.append(f"- 时间范围：{range_label}")
     if sort == "relevance" and query:
         lines.append("- 排序：相关度（摘要命中 ×3，原文/分类 ×1）")
     else:

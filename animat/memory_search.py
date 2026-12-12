@@ -68,6 +68,24 @@ def filter_memory_items_by_theme(
     return [item for item in items if str(item.get("topic") or "") == expected]
 
 
+def filter_memory_items_since(
+    items: Iterable[Mapping[str, Any]],
+    since: float | None,
+) -> list[Mapping[str, Any]]:
+    """Keep memories at or after a timestamp; None means no time limit."""
+    if since is None:
+        return list(items)
+    kept: list[Mapping[str, Any]] = []
+    for item in items:
+        try:
+            timestamp = float(item.get("timestamp") or 0)
+        except (TypeError, ValueError):
+            continue
+        if timestamp >= since:
+            kept.append(item)
+    return kept
+
+
 def theme_facets(items: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
     """Count themes by memory volume, highest first, with a stable tie-breaker."""
     labels: dict[str, str] = {}
