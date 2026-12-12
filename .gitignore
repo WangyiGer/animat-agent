@@ -22,3 +22,4 @@ sandbox
 uv.lock
 webui/live/assets/*.bak-*
 *.bak-*
+_msg.txt
