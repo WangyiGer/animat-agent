@@ -62,3 +62,15 @@ def test_export_filename_is_ascii_and_timestamped():
     assert export_filename("workbench", datetime(2026, 12, 13, 3, 30)) == (
         "animat-memory-workbench-20261213-0330.md"
     )
+
+
+def test_global_export_marks_each_memorys_theme():
+    item = {**ITEMS[0], "theme_label": "工作台与电路板"}
+    text = render_memory_markdown(
+        topic="all",
+        label="全部记忆",
+        items=[item],
+        all_total=364,
+    )
+    assert text.startswith("# 全部记忆 · 长期记忆")
+    assert "· 工作台与电路板" in text

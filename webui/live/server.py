@@ -831,6 +831,19 @@ def _parse_memory_stream_filters(request: web.Request) -> tuple[str, str, str, s
     return query, emotion, sort, None
 
 
+def _parse_memory_stream_pagination(request: web.Request) -> tuple[int, int, str | None]:
+    try:
+        limit = int(request.query.get("limit", "20"))
+        offset = int(request.query.get("offset", "0"))
+    except ValueError:
+        return 0, 0, "limit/offset 必须是整数"
+    if limit < 1 or limit > 50:
+        return 0, 0, "limit 超出范围"
+    if offset < 0 or offset > 10000:
+        return 0, 0, "offset 超出范围"
+    return limit, offset, None
+
+
 async def api_memory_theme_memories(request: web.Request) -> web.Response:
     """Paginated memory stream for one long-term theme."""
     _require_session(request)
@@ -839,15 +852,9 @@ async def api_memory_theme_memories(request: web.Request) -> web.Response:
     topic = request.match_info.get("topic", "")
     if not re.fullmatch(r"[a-z_]{1,32}", topic):
         return web.json_response({"error": "非法的主题标识"}, status=400)
-    try:
-        limit = int(request.query.get("limit", "20"))
-        offset = int(request.query.get("offset", "0"))
-    except ValueError:
-        return web.json_response({"error": "limit/offset 必须是整数"}, status=400)
-    if limit < 1 or limit > 50:
-        return web.json_response({"error": "limit 超出范围"}, status=400)
-    if offset < 0 or offset > 10000:
-        return web.json_response({"error": "offset 超出范围"}, status=400)
+    limit, offset, pagination_error = _parse_memory_stream_pagination(request)
+    if pagination_error:
+        return web.json_response({"error": pagination_error}, status=400)
 
     query, emotion, sort, error = _parse_memory_stream_filters(request)
     if error:
@@ -969,6 +976,121 @@ async def _get_memory_themes_payload(*, force: bool = False) -> dict:
         _memory_themes_cache["at"] = time.monotonic()
         _memory_themes_cache["payload"] = payload
         return payload
+
+
+async def _get_global_memory_items() -> tuple[list[dict], int]:
+    """Merge every visible theme's cached member list for cross-theme search."""
+    themes_payload = await _get_memory_themes_payload()
+    items: list[dict] = []
+    seen: set[object] = set()
+    for theme in themes_payload.get("themes", []):
+        topic = str(theme.get("topic") or "")
+        if not topic or theme.get("hidden"):
+            continue
+        payload, _ = await _get_memory_theme_members_payload(topic)
+        if payload is None:
+            continue
+        for item in payload["items"]:
+            memory_id = item.get("id")
+            if memory_id in seen:
+                continue
+            seen.add(memory_id)
+            items.append({
+                **item,
+                "topic": payload["topic"],
+                "theme_label": payload["label"],
+            })
+    items.sort(key=lambda item: float(item.get("timestamp") or 0), reverse=True)
+    return items, len(items)
+
+
+async def api_memory_search(request: web.Request) -> web.Response:
+    """Paginated cross-theme search over all visible long-term memories."""
+    _require_session(request)
+    if not _same_site(request):
+        raise web.HTTPForbidden(text="cross-site request rejected")
+    limit, offset, pagination_error = _parse_memory_stream_pagination(request)
+    if pagination_error:
+        return web.json_response({"error": pagination_error}, status=400)
+    query, emotion, sort, error = _parse_memory_stream_filters(request)
+    if error:
+        return web.json_response({"error": error}, status=400)
+
+    try:
+        all_items, all_total = await _get_global_memory_items()
+    except Exception:
+        log.warning("global memory search failed", exc_info=True)
+        return web.json_response({"error": "全局记忆读取失败"}, status=500)
+    items, query_total, emotions = _filter_memory_theme_members(
+        {"items": all_items, "total": all_total},
+        query=query,
+        emotion=emotion,
+        sort=sort,
+    )
+    total = len(items)
+    page = items[offset : offset + limit]
+    return web.json_response({
+        "topic": "all",
+        "label": "全部记忆",
+        "hidden": False,
+        "total": total,
+        "all_total": all_total,
+        "query_total": query_total,
+        "offset": offset,
+        "limit": limit,
+        "q": query,
+        "emotion": emotion,
+        "sort": sort,
+        "has_filters": bool(query or emotion),
+        "emotions": emotions,
+        "items": page,
+        "has_more": offset + len(page) < total,
+    })
+
+
+async def api_memory_search_export(request: web.Request) -> web.Response:
+    """Download a filtered cross-theme memory stream as Markdown."""
+    _require_session(request)
+    if not _same_site(request):
+        raise web.HTTPForbidden(text="cross-site request rejected")
+    query, emotion, sort, error = _parse_memory_stream_filters(request)
+    if error:
+        return web.json_response({"error": error}, status=400)
+
+    try:
+        all_items, all_total = await _get_global_memory_items()
+    except Exception:
+        log.warning("global memory export failed", exc_info=True)
+        return web.json_response({"error": "全局记忆读取失败"}, status=500)
+    items, _, _ = _filter_memory_theme_members(
+        {"items": all_items, "total": all_total},
+        query=query,
+        emotion=emotion,
+        sort=sort,
+    )
+    if str(AGENT_ROOT) not in sys.path:
+        sys.path.insert(0, str(AGENT_ROOT))
+    from animat.memory_export import export_filename, render_memory_markdown
+
+    markdown = render_memory_markdown(
+        topic="all",
+        label="全部记忆",
+        items=items,
+        query=query,
+        emotion=emotion,
+        sort=sort,
+        all_total=all_total,
+    )
+    return web.Response(
+        text=markdown,
+        content_type="text/markdown",
+        charset="utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{export_filename("all")}"',
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 async def health(_: web.Request) -> web.Response:
@@ -1110,6 +1232,8 @@ def main() -> None:
     app.router.add_post("/api/memory/themes/refresh", api_memory_themes_refresh)
     app.router.add_post("/api/memory/themes/undo", api_memory_themes_undo)
     app.router.add_patch("/api/memory/themes/{topic}", api_memory_theme_update)
+    app.router.add_get("/api/memory/search", api_memory_search)
+    app.router.add_get("/api/memory/search/export", api_memory_search_export)
     app.router.add_get("/api/memory/themes/{topic}/memories", api_memory_theme_memories)
     app.router.add_get("/api/memory/themes/{topic}/memories/export", api_memory_theme_memories_export)
     app.router.add_get("/api/tts", api_tts)

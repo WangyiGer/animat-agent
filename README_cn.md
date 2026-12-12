@@ -300,7 +300,7 @@ animat-agent/
 > 最近 20 次调整保留 before/after 快照，面板上的“撤销”按钮调用
 > `/api/memory/themes/undo` 回退上一步。每个主题的“全部”按钮会打开完整记忆流，
 > 通过 `/api/memory/themes/{topic}/memories` 分页读取，并支持 `q` 关键词（多词 AND）
-> 与 `emotion` 情绪筛选，并可切换时间/相关度排序；命中的关键词会在摘要和原文中高亮。当前筛选结果可导出为 Markdown。完整成员在服务端缓存 60 秒，翻页和筛选不会重复聚类，
+> 与 `emotion` 情绪筛选，并可切换时间/相关度排序；命中的关键词会在摘要和原文中高亮。当前筛选结果可导出为 Markdown。面板的“全库”按钮通过 `/api/memory/search` 跨主题搜索全部可见记忆，并显示每条记忆所属主题。完整成员在服务端缓存 60 秒，翻页和筛选不会重复聚类，
 > 主题被编辑后缓存立即失效。详见 `README.md` 的 Roadmap 表与 `docs/ROADMAP_v0.2.md`。
 
 ## MQTT Topic 通路

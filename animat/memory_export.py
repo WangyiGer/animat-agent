@@ -65,8 +65,12 @@ def render_memory_markdown(
             intensity = 0.0
         summary = str(item.get("summary") or "").strip()
         raw = str(item.get("text") or "").strip()
+        theme_name = " ".join(str(item.get("theme_label") or "").split())
+        heading = f"### {timestamp} · {emotion_name} · 强度 {intensity:.2f}"
+        if theme_name:
+            heading += f" · {theme_name}"
         lines.extend([
-            f"### {timestamp} · {emotion_name} · 强度 {intensity:.2f}",
+            heading,
             "",
             _blockquote(summary or raw),
         ])

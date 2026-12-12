@@ -52,6 +52,7 @@
     memoryUndo: $("memoryUndo"),
     memoryMeta: $("memoryMeta"),
     memoryThemeList: $("memoryThemeList"),
+    memoryGlobalSearch: $("memoryGlobalSearch"),
     memoryOverlay: $("memoryOverlay"),
     memoryDrawerTitle: $("memoryDrawerTitle"),
     memoryDrawerSub: $("memoryDrawerSub"),
@@ -122,6 +123,7 @@
   let memoryShowHidden = false;
   let memoryEditBusy = false;
   let memoryDrawerTopic = "";
+  let memoryDrawerMode = "theme";
   let memoryDrawerOffset = 0;
   let memoryDrawerTotal = 0;
   let memoryDrawerBusy = false;
@@ -474,12 +476,17 @@
   function renderMemoryEmpty(payload) {
     const box = document.createElement("div");
     box.className = "memory-empty";
+    const isGlobal = memoryDrawerMode === "global";
     const title = document.createElement("b");
-    title.textContent = payload.has_filters ? "没有匹配的记忆" : "这条主题还没有记忆";
+    title.textContent = payload.has_filters
+      ? "没有匹配的记忆"
+      : (isGlobal ? "还没有长期记忆" : "这条主题还没有记忆");
     const hint = document.createElement("small");
     hint.textContent = payload.has_filters
       ? "换个关键词，或直接清空筛选。"
-      : "等她再经历一些事情，这里会慢慢长出来。";
+      : (isGlobal
+        ? "等长期记忆形成后，这里会汇总所有主题。"
+        : "等她再经历一些事情，这里会慢慢长出来。");
     box.append(title, hint);
     if (payload.has_filters) {
       const reset = document.createElement("button");
@@ -603,6 +610,12 @@
     const raw = String(memory.text || "").trim();
     highlightText(summary, text || raw || "（这条记忆没有留下文字）", memoryDrawerQuery);
 
+    if (memory.theme_label) {
+      const theme = document.createElement("span");
+      theme.className = "memory-record-theme";
+      theme.textContent = String(memory.theme_label);
+      head.insertBefore(theme, emotion);
+    }
     row.append(head, summary);
     if (raw && text && raw !== text) {
       const extra = document.createElement("small");
@@ -635,8 +648,11 @@
       if (memoryDrawerQuery) params.set("q", memoryDrawerQuery);
       if (memoryDrawerEmotion) params.set("emotion", memoryDrawerEmotion);
       if (memoryDrawerSort === "relevance" && memoryDrawerQuery) params.set("sort", "relevance");
+      const endpoint = memoryDrawerMode === "global"
+        ? `/api/memory/search?${params.toString()}`
+        : `/api/memory/themes/${encodeURIComponent(memoryDrawerTopic)}/memories?${params.toString()}`;
       const response = await fetch(
-        `/api/memory/themes/${encodeURIComponent(memoryDrawerTopic)}/memories?${params.toString()}`,
+        endpoint,
         {
           credentials: "same-origin",
           cache: "no-store",
@@ -667,9 +683,12 @@
       memoryDrawerLoaded = true;
       updateMemoryExportState();
       const allTotal = Number(payload.all_total);
-      const titleTotal = payload.has_filters && Number.isFinite(allTotal)
-        ? `${memoryDrawerTotal} / ${allTotal} 条记忆`
-        : `${Number.isFinite(allTotal) ? allTotal : memoryDrawerTotal} 条主题记忆`;
+      const baseTotal = Number.isFinite(allTotal) ? allTotal : memoryDrawerTotal;
+      const titleTotal = payload.has_filters
+        ? `${memoryDrawerTotal} / ${baseTotal} 条记忆`
+        : (memoryDrawerMode === "global"
+          ? `${baseTotal} 条记忆`
+          : `${baseTotal} 条主题记忆`);
       if (els.memoryDrawerTitle) {
         els.memoryDrawerTitle.textContent = payload.label || "主题记忆";
       }
@@ -717,8 +736,11 @@
       if (memoryDrawerQuery) params.set("q", memoryDrawerQuery);
       if (memoryDrawerEmotion) params.set("emotion", memoryDrawerEmotion);
       if (memoryDrawerSort === "relevance" && memoryDrawerQuery) params.set("sort", "relevance");
+      const endpoint = memoryDrawerMode === "global"
+        ? `/api/memory/search/export?${params.toString()}`
+        : `/api/memory/themes/${encodeURIComponent(memoryDrawerTopic)}/memories/export?${params.toString()}`;
       const response = await fetch(
-        `/api/memory/themes/${encodeURIComponent(memoryDrawerTopic)}/memories/export?${params.toString()}`,
+        endpoint,
         { credentials: "same-origin", cache: "no-store" },
       );
       if (!response.ok) {
@@ -762,6 +784,7 @@
     memoryDrawerRequestId += 1;
     memoryDrawerBusy = false;
     memoryDrawerController = new AbortController();
+    memoryDrawerMode = "theme";
     memoryDrawerTopic = theme.topic;
     memoryDrawerOffset = 0;
     memoryDrawerTotal = Number(theme.count) || 0;
@@ -780,6 +803,42 @@
     if (els.memoryDrawerSub) {
       els.memoryDrawerSub.textContent = `${memoryDrawerTotal} 条主题记忆${theme.hidden ? " · 已隐藏" : ""}`;
     }
+    if (els.memoryDrawerStatus) els.memoryDrawerStatus.textContent = "加载中…";
+    if (els.memoryDrawerMore) {
+      els.memoryDrawerMore.hidden = true;
+      els.memoryDrawerMore.textContent = "加载更多";
+    }
+    if (els.memoryDrawerClose) els.memoryDrawerClose.focus();
+    loadMemoryDrawerPage(true);
+  }
+
+  function openGlobalMemoryDrawer() {
+    if (!els.memoryOverlay || !els.memoryDrawerList) return;
+    if (memoryDrawerSearchTimer) {
+      clearTimeout(memoryDrawerSearchTimer);
+      memoryDrawerSearchTimer = null;
+    }
+    if (memoryDrawerController) memoryDrawerController.abort();
+    memoryDrawerRequestId += 1;
+    memoryDrawerBusy = false;
+    memoryDrawerController = new AbortController();
+    memoryDrawerMode = "global";
+    memoryDrawerTopic = "all";
+    memoryDrawerOffset = 0;
+    memoryDrawerTotal = 0;
+    memoryDrawerQuery = "";
+    memoryDrawerEmotion = "";
+    memoryDrawerSort = "time";
+    memoryDrawerLoaded = false;
+    if (els.memoryDrawerSearch) els.memoryDrawerSearch.value = "";
+    updateMemorySearchClear();
+    updateMemorySortControl();
+    updateMemoryExportState();
+    if (els.memoryDrawerEmotions) els.memoryDrawerEmotions.replaceChildren();
+    els.memoryOverlay.hidden = false;
+    els.memoryDrawerList.replaceChildren();
+    if (els.memoryDrawerTitle) els.memoryDrawerTitle.textContent = "全部记忆";
+    if (els.memoryDrawerSub) els.memoryDrawerSub.textContent = "跨主题搜索";
     if (els.memoryDrawerStatus) els.memoryDrawerStatus.textContent = "加载中…";
     if (els.memoryDrawerMore) {
       els.memoryDrawerMore.hidden = true;
@@ -2195,6 +2254,9 @@
 
   if (els.memoryRefresh) {
     els.memoryRefresh.addEventListener("click", refreshMemoryThemes);
+  }
+  if (els.memoryGlobalSearch) {
+    els.memoryGlobalSearch.addEventListener("click", openGlobalMemoryDrawer);
   }
   if (els.memoryManage) {
     els.memoryManage.addEventListener("click", () => setMemoryManageMode(!memoryManageMode));
