@@ -1,0 +1,57 @@
+"""Long-term memory stream search helpers.
+
+The LIVE drawer keeps one cached, unfiltered member list per theme.  Search
+and emotion filtering happen on that list, so typing in the drawer never
+re-runs clustering or touches SQLite again.
+"""
+from __future__ import annotations
+
+from collections import Counter
+from typing import Any, Iterable, Mapping
+
+_SEARCH_FIELDS = ("summary", "text", "category")
+
+
+def normalize_query(query: str | None) -> str:
+    """Collapse whitespace so " 电路   工作台 " and "电路 工作台" match alike."""
+    return " ".join(str(query or "").split())
+
+
+def _haystack(item: Mapping[str, Any]) -> str:
+    return " ".join(str(item.get(field) or "") for field in _SEARCH_FIELDS).casefold()
+
+
+def filter_memory_items(
+    items: Iterable[Mapping[str, Any]],
+    *,
+    query: str = "",
+    emotion: str = "",
+) -> list[Mapping[str, Any]]:
+    """Filter by all query terms (AND) and an optional exact emotion label."""
+    normalized = normalize_query(query)
+    terms = [term.casefold() for term in normalized.split()]
+    expected_emotion = str(emotion or "").strip().upper()
+    result: list[Mapping[str, Any]] = []
+    for item in items:
+        item_emotion = str(item.get("emotion") or "").strip().upper()
+        if expected_emotion and item_emotion != expected_emotion:
+            continue
+        if terms:
+            blob = _haystack(item)
+            if any(term not in blob for term in terms):
+                continue
+        result.append(item)
+    return result
+
+
+def emotion_facets(items: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """Count emotion labels, highest first, with a stable name tie-breaker."""
+    counter: Counter[str] = Counter()
+    for item in items:
+        name = str(item.get("emotion") or "").strip().upper()
+        if name:
+            counter[name] += 1
+    return [
+        {"name": name, "count": count}
+        for name, count in sorted(counter.items(), key=lambda pair: (-pair[1], pair[0]))
+    ]

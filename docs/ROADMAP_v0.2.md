@@ -356,7 +356,7 @@ async def store_episode(self, thought: Thought, body_state: BodyState):
 LIVE 的“管理”模式可改名、置顶、隐藏或恢复主题，调整保存到
 `data/memory_theme_overrides.json`；Animat 每 10 秒检查文件变化并重建主题，隐藏主题不会进入提示词。
 最近 20 次调整保留 before/after 快照，支持一步撤销。主题面板的“全部”按钮通过
-`GET /api/memory/themes/{topic}/memories` 分页查看该主题下的完整记忆流；成员列表缓存 60 秒，翻页不重复聚类。
+`GET /api/memory/themes/{topic}/memories` 分页查看该主题下的完整记忆流，支持关键词与情绪筛选；成员列表缓存 60 秒，翻页和筛选不重复聚类。
 
 #### 4e) 对话侧的具体记忆召回
 

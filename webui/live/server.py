@@ -699,6 +699,23 @@ def _invalidate_memory_theme_caches() -> None:
     _memory_theme_members_cache.clear()
 
 
+def _filter_memory_theme_members(
+    payload: dict,
+    *,
+    query: str,
+    emotion: str,
+) -> tuple[list[dict], int, list[dict]]:
+    """Filter a cached theme stream without re-clustering or re-reading SQLite."""
+    if str(AGENT_ROOT) not in sys.path:
+        sys.path.insert(0, str(AGENT_ROOT))
+    from animat.memory_search import emotion_facets, filter_memory_items
+
+    query_matches = filter_memory_items(payload["items"], query=query)
+    facets = emotion_facets(query_matches)
+    filtered = filter_memory_items(query_matches, emotion=emotion)
+    return filtered, len(query_matches), facets
+
+
 async def api_memory_themes(_: web.Request) -> web.Response:
     """Small, cached view of long-term themes for the LIVE page."""
     _cancel_page_shutdown()
@@ -813,6 +830,13 @@ async def api_memory_theme_memories(request: web.Request) -> web.Response:
     if offset < 0 or offset > 10000:
         return web.json_response({"error": "offset 超出范围"}, status=400)
 
+    query = " ".join((request.query.get("q", "") or "").split())
+    if len(query) > 80:
+        return web.json_response({"error": "搜索词最多 80 个字符"}, status=400)
+    emotion = (request.query.get("emotion", "") or "").strip().upper()
+    if emotion and not re.fullmatch(r"[A-Z_]{1,24}", emotion):
+        return web.json_response({"error": "非法的情绪筛选值"}, status=400)
+
     try:
         payload, cached = await _get_memory_theme_members_payload(topic)
     except Exception:
@@ -821,17 +845,28 @@ async def api_memory_theme_memories(request: web.Request) -> web.Response:
     if payload is None:
         return web.json_response({"error": "没有这个主题"}, status=404)
 
-    total = payload["total"]
-    items = payload["items"][offset : offset + limit]
+    items, query_total, emotions = _filter_memory_theme_members(
+        payload,
+        query=query,
+        emotion=emotion,
+    )
+    total = len(items)
+    page = items[offset : offset + limit]
     return web.json_response({
         "topic": payload["topic"],
         "label": payload["label"],
         "hidden": payload["hidden"],
         "total": total,
+        "all_total": payload["total"],
+        "query_total": query_total,
         "offset": offset,
         "limit": limit,
-        "items": items,
-        "has_more": offset + len(items) < total,
+        "q": query,
+        "emotion": emotion,
+        "has_filters": bool(query or emotion),
+        "emotions": emotions,
+        "items": page,
+        "has_more": offset + len(page) < total,
         "cached": cached,
     })
 

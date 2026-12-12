@@ -272,7 +272,7 @@ animat-agent/
 │   ├── body.html          #   身体控制台：电量、体温、充电
 │   └── vendor/            #   three.min.js / mqtt.min.js (内置，可离线)
 ├── scripts/               # demo 与工具脚本 (含 serve_webui.py, start_server.sh)
-├── tests/                 # 单元/场景测试 (稳态、运行时加固、语音、记忆与生命周期)
+├── tests/                 # 单元/场景测试 (稳态、运行时加固、语音、记忆检索与生命周期)
 ├── docs/                  # 设计/部署文档 (architecture, ROADMAP_v0.2, simulator_manual,
 │                          #   environment_simulator_cn — 环境世界模拟器…)
 ├── pyproject.toml
@@ -283,7 +283,7 @@ animat-agent/
 └── LICENSE
 ```
 
-> 测试基线：`python -m pytest tests -q` 当前为 **74 passed**。`tests/scenarios/` 覆盖电量生命周期、混合情感、自发行为与记忆检索三类场景；这些场景测试不依赖 MQTT/Redis/LLM，可在几秒内跑完。
+> 测试基线：`python -m pytest tests -q` 当前为 **80 passed**。`tests/scenarios/` 覆盖电量生命周期、混合情感、自发行为与记忆检索三类场景；这些场景测试不依赖 MQTT/Redis/LLM，可在几秒内跑完。
 
 > 实现状态：Phase 1 / 2 / 3 / 4 / 5 已集成到运行中的 agent；Phase 2（AttentionModulator）已接入
 > `stream_cortex.py`（每轮自发思维都计算 logit bias 并传入推理），与 v0.1 稳态文本调制并存。
@@ -299,8 +299,9 @@ animat-agent/
 > 隐藏和恢复，调整写入 `data/memory_theme_overrides.json`，Animat 每 10 秒检查一次文件变化。
 > 最近 20 次调整保留 before/after 快照，面板上的“撤销”按钮调用
 > `/api/memory/themes/undo` 回退上一步。每个主题的“全部”按钮会打开完整记忆流，
-> 通过 `/api/memory/themes/{topic}/memories` 分页读取，完整成员在服务端缓存 60 秒，
-> 翻页不会重复聚类；主题被编辑后缓存立即失效。详见 `README.md` 的 Roadmap 表与 `docs/ROADMAP_v0.2.md`。
+> 通过 `/api/memory/themes/{topic}/memories` 分页读取，并支持 `q` 关键词（多词 AND）
+> 与 `emotion` 情绪筛选；完整成员在服务端缓存 60 秒，翻页和筛选不会重复聚类，
+> 主题被编辑后缓存立即失效。详见 `README.md` 的 Roadmap 表与 `docs/ROADMAP_v0.2.md`。
 
 ## MQTT Topic 通路
 
