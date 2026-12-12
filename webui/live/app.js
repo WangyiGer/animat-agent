@@ -47,6 +47,7 @@
     presence: $("presence"),
     presenceText: $("presenceText"),
     memoryThemes: $("memoryThemes"),
+    memoryRefresh: $("memoryRefresh"),
     memoryMeta: $("memoryMeta"),
     memoryThemeList: $("memoryThemeList"),
   };
@@ -217,21 +218,45 @@
       return;
     }
     els.memoryThemes.hidden = false;
+    const maxCount = Math.max(...themes.map((t) => Number(t.count) || 0), 1);
     const list = document.createElement("div");
     for (const theme of themes) {
-      const item = document.createElement("div");
+      const count = Number(theme.count) || 0;
+      const item = document.createElement("button");
+      item.type = "button";
       item.className = "memory-item";
+      item.setAttribute("aria-expanded", "false");
+      item.title = "点击展开代表记忆";
 
       const label = document.createElement("b");
       label.textContent = theme.label || "未命名主题";
 
       const meta = document.createElement("span");
-      meta.textContent = `${Number(theme.count) || 0} 次 · ${moodLabel(theme.dominant_emotion)}`;
+      meta.textContent = `${count} 次 · ${moodLabel(theme.dominant_emotion)}`;
 
       const summary = document.createElement("small");
       summary.textContent = theme.summary || "";
 
-      item.append(label, meta, summary);
+      const bar = document.createElement("span");
+      bar.className = "memory-bar";
+      bar.setAttribute("aria-hidden", "true");
+      const fill = document.createElement("i");
+      fill.style.width = `${Math.max(8, Math.round((count / maxCount) * 100))}%`;
+      bar.appendChild(fill);
+
+      const detail = document.createElement("span");
+      detail.className = "memory-detail";
+      const reps = Array.isArray(theme.representatives) ? theme.representatives : [];
+      detail.textContent = reps.length
+        ? reps.slice(0, 3).map((text) => `· ${text}`).join("\n")
+        : (theme.summary || "");
+
+      item.append(label, meta, summary, bar, detail);
+      item.addEventListener("click", () => {
+        const open = !item.classList.contains("open");
+        item.classList.toggle("open", open);
+        item.setAttribute("aria-expanded", String(open));
+      });
       list.appendChild(item);
     }
     els.memoryThemeList.replaceChildren(...list.children);
@@ -240,6 +265,31 @@
       els.memoryMeta.textContent = updated
         ? `整理于 ${updated.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })}`
         : "每 30 分钟整理一次";
+    }
+  }
+
+  async function refreshMemoryThemes() {
+    const button = els.memoryRefresh;
+    if (!button || button.disabled) return;
+    const original = button.textContent || "整理";
+    button.disabled = true;
+    button.classList.add("busy");
+    button.textContent = "整理中";
+    try {
+      const response = await fetch("/api/memory/themes/refresh", {
+        method: "POST",
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      renderMemoryThemes(await response.json());
+      toast("长期记忆已重新整理");
+    } catch (err) {
+      toast("整理失败，稍后再试", 3000);
+    } finally {
+      button.disabled = false;
+      button.classList.remove("busy");
+      button.textContent = original;
     }
   }
 
@@ -1587,6 +1637,10 @@
   if (els.freezeVitals) {
     els.freezeVitals.addEventListener("click", () => setTelemetryFrozen(!telemetryFrozen));
     setTelemetryFrozen(false, false);
+  }
+
+  if (els.memoryRefresh) {
+    els.memoryRefresh.addEventListener("click", refreshMemoryThemes);
   }
 
   if (els.vitalsToggle && els.vitals) {

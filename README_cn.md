@@ -294,7 +294,8 @@ animat-agent/
 > 每 30 分钟把零散记忆收敛成不超过 4 条主题，注入 `StreamCortex` 的 `[长期记忆主题]` 段，
 > 自发思维和对话回复都会先看到“最近反复在经历什么”；对话时还会用对方这句话检索最多 4 条
 > 具体经历，语义相似度低于 0.20 的不注入。LIVE 页面通过 `/api/memory/themes` 把它们显示在
-> “长期记忆”小面板里。详见 `README.md` 的 Roadmap 表与 `docs/ROADMAP_v0.2.md`。
+> “长期记忆”小面板里，点主题可展开代表记忆，点“整理”会调用
+> `/api/memory/themes/refresh` 立即重建，不必等缓存过期。详见 `README.md` 的 Roadmap 表与 `docs/ROADMAP_v0.2.md`。
 
 ## MQTT Topic 通路
 

@@ -45,6 +45,7 @@ AGENT_ROOT = ROOT.parents[1]
 MEMORY_DB = AGENT_ROOT / "data" / "vector_memory.sqlite3"
 MEMORY_THEMES_CACHE_SEC = 60.0
 _memory_themes_cache: dict[str, object] = {"at": 0.0, "payload": None}
+_memory_themes_lock = asyncio.Lock()
 ASR_MODEL_DIR = Path(os.getenv("ASR_MODEL_DIR", str(LAB / "models" / "sensevoice-sherpa")))
 ASR = SenseVoiceASR(ASR_MODEL_DIR)
 TTS = EdgeTTS(ROOT / "cache" / "tts")
@@ -603,20 +604,49 @@ def _build_memory_themes_payload() -> dict:
 async def api_memory_themes(_: web.Request) -> web.Response:
     """Small, cached view of long-term themes for the LIVE page."""
     _cancel_page_shutdown()
+    payload = await _get_memory_themes_payload()
+    return web.json_response(payload)
+
+
+async def api_memory_themes_refresh(request: web.Request) -> web.Response:
+    """Force a rebuild when the user taps "整理" on the LIVE page."""
+    _require_session(request)
+    if not _same_site(request):
+        raise web.HTTPForbidden(text="cross-site request rejected")
+    _cancel_page_shutdown()
+    payload = await _get_memory_themes_payload(force=True)
+    return web.json_response(payload)
+
+
+async def _get_memory_themes_payload(*, force: bool = False) -> dict:
     now = time.monotonic()
     payload = _memory_themes_cache.get("payload")
-    if payload is not None and now - float(_memory_themes_cache["at"] or 0.0) < MEMORY_THEMES_CACHE_SEC:
-        return web.json_response(payload)
+    if (
+        not force
+        and payload is not None
+        and now - float(_memory_themes_cache["at"] or 0.0) < MEMORY_THEMES_CACHE_SEC
+    ):
+        return payload
 
-    try:
-        payload = await asyncio.to_thread(_build_memory_themes_payload)
-    except Exception:
-        log.warning("memory theme endpoint failed", exc_info=True)
-        payload = {"themes": [], "updated": int(time.time()), "error": True}
+    async with _memory_themes_lock:
+        # 等锁期间可能已有另一个请求完成刷新，重新检查一次缓存。
+        now = time.monotonic()
+        cached = _memory_themes_cache.get("payload")
+        if (
+            not force
+            and cached is not None
+            and now - float(_memory_themes_cache["at"] or 0.0) < MEMORY_THEMES_CACHE_SEC
+        ):
+            return cached
+        try:
+            payload = await asyncio.to_thread(_build_memory_themes_payload)
+        except Exception:
+            log.warning("memory theme endpoint failed", exc_info=True)
+            payload = {"themes": [], "updated": int(time.time()), "error": True}
 
-    _memory_themes_cache["at"] = now
-    _memory_themes_cache["payload"] = payload
-    return web.json_response(payload)
+        _memory_themes_cache["at"] = time.monotonic()
+        _memory_themes_cache["payload"] = payload
+        return payload
 
 
 async def health(_: web.Request) -> web.Response:
@@ -755,6 +785,7 @@ def main() -> None:
     app.router.add_get("/api/memory/themes", api_memory_themes)
     app.router.add_get("/api/voices", api_voices)
     app.router.add_post("/api/asr", api_asr)
+    app.router.add_post("/api/memory/themes/refresh", api_memory_themes_refresh)
     app.router.add_get("/api/tts", api_tts)
     app.router.add_get("/static/app.js", script)
     app.router.add_get("/static/style.css", stylesheet)
