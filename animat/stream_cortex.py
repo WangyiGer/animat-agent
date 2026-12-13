@@ -317,6 +317,11 @@ class StreamCortex:
         self._external_text_lock = asyncio.Lock()
         # 用户开口时立即唤醒自发思维，让 _think_spontaneous 提前让位。
         self._external_event = asyncio.Event()
+        # 最近一次人类语言输入时刻；梦境循环用它判断"真的空闲了多久"。
+        self.last_external_at: float = time.time()
+        # 空闲期梦境回放，只注入下一轮自发思维，不进入对话回复。
+        self._pending_dream_context: str = ""
+        self._pending_dream_until: float = 0.0
         # 用户刚说过话后短暂停掉自发思维，把云端槽位留给追问；
         # 也避免重启后第一轮自发思维和用户第一句话抢同一个模型。
         self._spontaneous_pause_until = 0.0
@@ -621,6 +626,30 @@ class StreamCortex:
 
         return "\n".join(lines)
 
+    def schedule_dream(self, dream) -> None:
+        """Queue a dream for the next spontaneous thought.
+
+        The context expires after five minutes so a very old dream cannot
+        resurface much later as if it were fresh.
+        """
+        context = dream.to_context() if dream is not None else ""
+        if not context:
+            return
+        self._pending_dream_context = context
+        self._pending_dream_until = time.time() + 300.0
+
+    def _take_dream_context(self) -> str:
+        if not self._pending_dream_context:
+            return ""
+        if time.time() > self._pending_dream_until:
+            self._pending_dream_context = ""
+            self._pending_dream_until = 0.0
+            return ""
+        context = self._pending_dream_context
+        self._pending_dream_context = ""
+        self._pending_dream_until = 0.0
+        return context
+
     async def _on_external_speech(self, topic: str, payload):
         """接收人类语言输入（异步安全）
 
@@ -640,6 +669,10 @@ class StreamCortex:
             self._pending_external_text = text
             # 记录入队时刻，用于测量"用户说完 → 开始处理"的排队延迟
             self._pending_external_at = time.time()
+            self.last_external_at = self._pending_external_at
+        # 用户回来了，梦就该退到背景里；不要把梦里的事当成正在发生的事。
+        self._pending_dream_context = ""
+        self._pending_dream_until = 0.0
         # 用户在场时优先对话：接下来 8 秒不再发起新的自发思维。
         self._spontaneous_pause_until = max(
             self._spontaneous_pause_until, time.time() + 8.0
@@ -1112,7 +1145,16 @@ class StreamCortex:
                         + theme_context
                     )
 
-
+            # 空闲期的梦境回放只进入自发思维。它提供联想氛围，
+            # 不能把旧事伪装成刚刚发生的传感器事件。
+            dream_context = self._take_dream_context()
+            if dream_context:
+                system_prompt = (
+                    system_prompt
+                    + "\n\n[刚才的梦境回放]\n"
+                    + dream_context
+                    + "\n你可以让它影响语气和联想，但不要说成刚刚发生的事。"
+                )
 
             # 计算当前身体状态的 token 偏移
             logit_bias = self.modulator.compute_logit_bias(self._body_state)

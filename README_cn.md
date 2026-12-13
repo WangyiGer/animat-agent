@@ -245,6 +245,7 @@ animat-agent/
 │   ├── sensor_window.py   # [P3] 原始传感时序窗口 (已集成)
 │   ├── embeddings.py      # [P4] 本地哈希 embedding (离线、零额外模型)
 │   ├── vector_memory.py   # [P4] SQLite 持久化 + 去重/衰减 + 状态依赖语义记忆 (已接入)
+│   ├── dream_replay.py    # [P5] 空闲期梦境回放、显著记忆选择、访问强化与 JSONL 日志
 │   ├── llm_backend.py     # 本地 LLM 封装 (llama-cpp-python)
 │   ├── cloud_llm.py       # 云端 LLM backend (OpenAI 兼容)
 │   ├── memory.py          # Redis 记忆系统 (情景/语义记忆)
@@ -283,7 +284,7 @@ animat-agent/
 └── LICENSE
 ```
 
-> 测试基线：`python -m pytest tests -q` 当前为 **87 passed**。`tests/scenarios/` 覆盖电量生命周期、混合情感、自发行为与记忆检索三类场景；这些场景测试不依赖 MQTT/Redis/LLM，可在几秒内跑完。
+> 测试基线：`python -m pytest tests -q` 当前为 **97 passed**。`tests/scenarios/` 覆盖电量生命周期、混合情感、自发行为与记忆检索三类场景；这些场景测试不依赖 MQTT/Redis/LLM，可在几秒内跑完。
 
 > 实现状态：Phase 1 / 2 / 3 / 4 / 5 已集成到运行中的 agent；Phase 2（AttentionModulator）已接入
 > `stream_cortex.py`（每轮自发思维都计算 logit bias 并传入推理），与 v0.1 稳态文本调制并存。
@@ -302,6 +303,14 @@ animat-agent/
 > 通过 `/api/memory/themes/{topic}/memories` 分页读取，并支持 `q` 关键词（多词 AND）
 > 与 `emotion` 情绪筛选，并可切换时间/相关度排序；命中的关键词会在摘要和原文中高亮。当前筛选结果可导出为 Markdown。面板的“全库”按钮通过 `/api/memory/search` 跨主题搜索全部可见记忆，可再按主题、情绪和时间范围收窄，并显示每条记忆所属主题；点主题标签可直接只看该主题，记忆流按日期分组。完整成员在服务端缓存 60 秒，翻页和筛选不会重复聚类，
 > 主题被编辑后缓存立即失效。详见 `README.md` 的 Roadmap 表与 `docs/ROADMAP_v0.2.md`。
+>
+> 梦境回放（`animat/dream_replay.py`）由 `AnimatBrain` 的独立慢循环驱动：连续 10 分钟没有
+> 人类语言输入后，从旧记忆里选择 2–5 条情感显著、久未访问且类别不过度集中的片段，提升其
+> `access_count` 与 `last_access`，让它们更难在后续遗忘衰减中被清掉。梦的内容只注入下一轮
+> 自发思维，并明确标注“不是刚刚发生的事”，不会混进对话回复；用户再次开口时，待注入的梦会
+> 被清掉。每次梦回写入 `data/dream_journal.jsonl`，LIVE 面板通过 `/api/memory/dreams` 显示
+> 最近一次。默认 30 分钟内不重复，可用 `ANIMAT_DREAM_IDLE_SEC`、`ANIMAT_DREAM_COOLDOWN_SEC`、
+> `ANIMAT_DREAM_MAX_MEMORIES` 调整。
 
 ## MQTT Topic 通路
 

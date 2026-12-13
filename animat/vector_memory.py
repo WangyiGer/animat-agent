@@ -572,6 +572,34 @@ class VectorMemoryStore:
     def recent(self, n: int = 5) -> list[dict]:
         return [m.to_dict() for m in reversed(self.memories[-n:])]
 
+    def reinforce_memories(self, memories: list["VectorMemory"], now: Optional[float] = None) -> int:
+        """Rehearse specific memory objects, including non-persistent stores.
+
+        In-memory stores do not have SQLite ids, so identity is the only
+        reliable way to say "these exact entries were replayed".
+        """
+        wanted = {id(memory) for memory in memories}
+        if not wanted:
+            return 0
+        indices = [
+            index for index, memory in enumerate(self.memories)
+            if id(memory) in wanted
+        ]
+        self._touch(indices, time.time() if now is None else float(now))
+        return len(indices)
+
+    def reinforce(self, memory_ids: list[int], now: Optional[float] = None) -> int:
+        """Rehearse memories by SQLite id (for callers that only keep ids)."""
+        wanted = {int(memory_id) for memory_id in memory_ids if memory_id}
+        if not wanted:
+            return 0
+        indices = [
+            index for index, memory in enumerate(self.memories)
+            if memory.id in wanted
+        ]
+        self._touch(indices, time.time() if now is None else float(now))
+        return len(indices)
+
     def count(self) -> int:
         return len(self.memories)
 

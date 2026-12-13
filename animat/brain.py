@@ -26,6 +26,7 @@ from animat.sensor_window import SensorWindow
 from animat.embeddings import HashEmbedder
 from animat.vector_memory import VectorMemoryStore
 from animat.memory_themes import MemoryThemeBuilder, MemoryThemeOverrides
+from animat.dream_replay import DreamReplayEngine
 
 logger = logging.getLogger("animat.brain")
 
@@ -78,6 +79,11 @@ class AnimatBrain:
         self.stream_cortex.embedder = self.embedder
         self.action.vector_memory = self.vector_memory
         self.action.embedder = self.embedder
+        # 空闲期梦境回放：只强化少量旧记忆，并把它们作为联想注入
+        # 下一轮自发思维。门槛与冷却由环境变量控制。
+        self.dream_engine = DreamReplayEngine(
+            journal_path=Path(__file__).resolve().parent.parent / "data" / "dream_journal.jsonl",
+        )
         self.memory_themes = []
         self.stream_cortex.memory_themes = self.memory_themes
         self.memory_theme_overrides = MemoryThemeOverrides(
@@ -171,7 +177,7 @@ class AnimatBrain:
         self._running = True
         logger.info("═══ Animat Agent v2 Online ═══")
 
-        # 启动三进程。每个循环都由 supervisor 包住：单个循环意外退出时
+        # 启动四个后台循环。每个循环都由 supervisor 包住：单个循环意外退出时
         # 记录、退避并重启，而不是让 gather 静默留下孤儿任务。
         loops = [
             asyncio.create_task(
@@ -181,6 +187,10 @@ class AnimatBrain:
             asyncio.create_task(
                 self._supervise_loop("subconscious", self._subconscious_loop),
                 name="animat-loop-subconscious",
+            ),
+            asyncio.create_task(
+                self._supervise_loop("dream_replay", self._dream_loop),
+                name="animat-loop-dream-replay",
             ),
             asyncio.create_task(
                 self._supervise_loop("heartbeat", self._heartbeat_loop),
@@ -331,6 +341,45 @@ class AnimatBrain:
                 # supervisor 只负责循环边界，这里是 per-tick 的最后一道防线。
                 logger.warning("Subconscious tick failed (will retry)", exc_info=True)
                 await asyncio.sleep(BrainConfig.SUBCONSCIOUS_TICK_MS / 1000.0)
+
+    # ── 梦境回放循环 ──
+    async def _dream_loop(self):
+        """A slow loop that rehearses old memories after genuine silence.
+
+        This is deliberately not part of the 100ms subconscious tick: dreams
+        should feel rare. The engine enforces the idle window and cooldown;
+        the loop only supplies the current wall-clock and idle duration.
+        """
+        logger.info(
+            "Dream replay loop started (idle>=%.0fs, cooldown>=%.0fs)",
+            self.dream_engine.idle_sec,
+            self.dream_engine.cooldown_sec,
+        )
+        while self._running:
+            await asyncio.sleep(30.0)
+            if not self._running:
+                return
+            try:
+                if self.stream_cortex._pending_external_text:
+                    continue
+                now = time.time()
+                idle = max(0.0, now - self.stream_cortex.last_external_at)
+                dream = self.dream_engine.maybe_replay(
+                    self.vector_memory,
+                    idle_sec=idle,
+                    now=now,
+                )
+                if dream is None:
+                    continue
+                self.stream_cortex.schedule_dream(dream)
+                try:
+                    await self.nervous.fire(Topic.CORTEX_DREAM, dream.to_dict(), qos=0)
+                except Exception:
+                    logger.debug("Dream broadcast failed", exc_info=True)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.warning("Dream replay tick failed (will retry)", exc_info=True)
 
     # ── 心跳循环 ──
     async def _heartbeat_loop(self):

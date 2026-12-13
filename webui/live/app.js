@@ -52,6 +52,9 @@
     memoryUndo: $("memoryUndo"),
     memoryMeta: $("memoryMeta"),
     memoryThemeList: $("memoryThemeList"),
+    memoryDream: $("memoryDream"),
+    memoryDreamMeta: $("memoryDreamMeta"),
+    memoryDreamText: $("memoryDreamText"),
     memoryGlobalSearch: $("memoryGlobalSearch"),
     memoryOverlay: $("memoryOverlay"),
     memoryDrawerTitle: $("memoryDrawerTitle"),
@@ -1043,6 +1046,51 @@
     } catch (err) {
       // 记忆面板是增强信息，失败时安静隐藏，不影响主对话。
       els.memoryThemes.hidden = true;
+    }
+  }
+
+  function dreamAgo(ts) {
+    const stamp = Number(ts) || 0;
+    if (!stamp) return "";
+    const seconds = Math.max(0, Date.now() / 1000 - (stamp > 1e12 ? stamp / 1000 : stamp));
+    if (seconds < 60) return "刚刚";
+    if (seconds < 3600) return `${Math.floor(seconds / 60)} 分钟前`;
+    if (seconds < 86400) return `${Math.floor(seconds / 3600)} 小时前`;
+    return new Date(stamp > 1e12 ? stamp : stamp * 1000)
+      .toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
+  }
+
+  async function loadDreamLog() {
+    if (!els.memoryDream) return;
+    try {
+      const response = await fetch("/api/memory/dreams?limit=1", {
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const payload = await response.json();
+      const dream = Array.isArray(payload.dreams) ? payload.dreams[0] : null;
+      if (!dream) {
+        els.memoryDream.hidden = true;
+        return;
+      }
+      const memories = Array.isArray(dream.memories) ? dream.memories : [];
+      const parts = memories.slice(0, 3)
+        .map((memory) => String(memory.summary || memory.text || "").trim())
+        .filter(Boolean);
+      if (els.memoryDreamMeta) {
+        els.memoryDreamMeta.textContent =
+          `${dreamAgo(dream.created_at)} · ${memories.length} 段旧记忆重新浮现`;
+      }
+      if (els.memoryDreamText) {
+        els.memoryDreamText.textContent = parts.length
+          ? parts.join("、") + (memories.length > parts.length ? "…" : "")
+          : "几段没有留下文字的旧经历";
+      }
+      els.memoryDream.hidden = false;
+    } catch (err) {
+      // 梦境日志是氛围信息，读取失败就当作还没有梦。
+      els.memoryDream.hidden = true;
     }
   }
 
@@ -2534,6 +2582,8 @@
   setMood("");
   loadVoiceCatalog();
   loadMemoryThemes();
+  loadDreamLog();
   setInterval(loadMemoryThemes, 60000);
+  setInterval(loadDreamLog, 60000);
   connect();
 })();

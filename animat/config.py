@@ -30,6 +30,7 @@ class Topic:
     CORTEX_INPUT    = "animat/cortex/input"        # 唤醒LLM的请求
     CORTEX_OUTPUT   = "animat/cortex/output"       # LLM推理结果
     CORTEX_THOUGHT  = "animat/cortex/thought"      # 每一次内部思维流（内心独白）
+    CORTEX_DREAM    = "animat/cortex/dream"        # 空闲期梦境回放（旧记忆重新浮现）
 
     # ── 行为执行（新皮层 → 效应器）──
     ACTION          = "animat/action"              # 高层意图

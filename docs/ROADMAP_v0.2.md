@@ -116,7 +116,7 @@ class ActionGate:
 ### 交付物
 - [x] `animat/cortex.py` 重写为 `StreamCortex`（已完成：原 `cortex.py` 已删除，意识流由 `animat/stream_cortex.py` 实现）
 - [x] `animat/thought.py` — Thought 和 ActionGate
-- [ ] 本地 LLM backend 配置（llama.cpp Python binding）
+- [x] 本地 LLM backend 配置（`animat/llm_backend.py` 同时支持 llama.cpp GGUF 与 OpenAI 兼容后端，按 `ANIMAT_LLM_BACKEND` 选择）
 - [ ] 测试：思维流在无外部输入时仍持续产生
 
 ---
@@ -209,11 +209,12 @@ class MetabolicState:
 ```
 
 ### 交付物
-- [ ] `animat/body_state.py` — BodyState, MetabolicState
-- [ ] `animat/attention_modulator.py` — Logit bias 计算
+- [x] `BodyState`（已合并在 `animat/attention_modulator.py`，未单拆 `body_state.py`）
+- [x] `animat/attention_modulator.py` — Logit bias 计算，已接入 `stream_cortex.py`
 - [x] `animat/token_clusters.py` — Token 语义聚类（离线候选分组 + HashEmbedder 过滤）
-- [ ] 删除 `homeostasis.py` 中的 `_build_emotional_prompt()`（不再需要）
-- [ ] 删除 `homeostasis.py` 中的 `EMOTION_INTENT_MAP`（不再需要硬意图约束）
+- [ ] `MetabolicState`（当前由稳态驱力和推理采样参数间接表达，尚未单拆）
+- [ ] 删除 `homeostasis.py` 中的 `_build_emotional_prompt()`（当前仍保留旧通道，待确认无调用后移除）
+- [ ] 删除 `homeostasis.py` 中的 `EMOTION_INTENT_MAP`（当前仍保留旧意图约束，待移除）
 
 ---
 
@@ -264,9 +265,9 @@ class SensorWindow:
 这模拟了两条通路：脊髓反射（直通，1-2ms）和皮质层感知（慢通路，100-200ms），两者到达相同的脑区，但整合方式不同。
 
 ### 交付物
-- [ ] `animat/sensor_window.py` — 传感器数据窗口
-- [ ] `animat/perception.py` 重构：保留反射弧，感受器映射改为"注意力提示"而非"翻译"
-- [ ] 测试：LLM 能从原始压力序列中识别出"温柔抚摸"和"突然撞击"
+- [x] `animat/sensor_window.py` — 传感器数据窗口，已注入 `StreamCortex.sensor_context`
+- [x] `animat/perception.py` 重构：保留反射弧，原始帧写入 `SensorWindow`，`AttentionHint` 作为注意力提示
+- [ ] 测试：LLM 能从原始压力序列中识别出“温柔抚摸”和“突然撞击”
 
 ---
 
@@ -365,6 +366,19 @@ LIVE 的“管理”模式可改名、置顶、隐藏或恢复主题，调整保
 这句话作为查询，身体状态只做偏置，召回最多 4 条语义相似度 ≥0.20 的经历，注入
 `[和对方这句话相关的记忆]`。低于阈值就不注入，避免把无关记忆硬塞进对话。
 
+#### 4f) 空闲期“梦境回放”式记忆固化
+
+检索和遗忘之外，还需要一个“没有新输入时，旧记忆自己重新浮现”的节律。`DreamReplayEngine`
+由 `AnimatBrain` 的独立 30 秒慢循环驱动：连续 `ANIMAT_DREAM_IDLE_SEC`（默认 600 秒）没有
+人类语言输入后，从向量库中选择 2–5 条情感显著、久未访问、类别不过度集中的旧记忆。
+选择分数由情感强度、距上次访问的天数、访问次数共同决定，并加入少量随机性，让每次梦的
+联想链不完全相同。回放不改写记忆原文，也不调用 LLM；它只通过
+`VectorMemoryStore.reinforce_memories()` 提升选中片段的 `access_count` 和 `last_access`，
+使它们在后续 `decay()` 中更难被清掉。随后 `StreamCortex` 在下一轮自发思维里收到一段
+`[刚才的梦境回放]`，并明确标注“这些不是刚刚发生的事”；用户再次开口时，待注入的梦会被
+清除，不会污染对话。每次梦回记录到 `data/dream_journal.jsonl`，LIVE 通过
+`GET /api/memory/dreams` 显示最近一次，默认 30 分钟内不重复。
+
 ### 交付物
 - [x] 选型评估：本机采用 numpy 矩阵检索 + SQLite 持久化，不引入 faiss/chromadb
 - [x] `animat/vector_memory.py` — 已接入主运行时；`ActionExecutor` 写入，`StreamCortex` 召回
@@ -374,6 +388,7 @@ LIVE 的“管理”模式可改名、置顶、隐藏或恢复主题，调整保
 - [x] 遗忘衰减：按 14 天半衰期计算新鲜度；120 天未访问且重要性低于阈值的记忆自动移除
 - [x] 长期记忆主题：`animat/memory_themes.py` + `tests/test_memory_themes.py`，启动时和每 30 分钟构建；支持人工改名、置顶、隐藏和恢复
 - [x] 对话侧记忆：`StreamCortex._recall_for_dialogue()` + `tests/test_dialogue_memory.py`
+- [x] 梦境回放：`animat/dream_replay.py` + `tests/test_dream_replay.py`，空闲门控、显著记忆选择、访问强化、JSONL 日志与 `/api/memory/dreams`
 
 ---
 

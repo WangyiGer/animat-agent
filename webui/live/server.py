@@ -45,6 +45,7 @@ LAB = ROOT.parents[2]
 AGENT_ROOT = ROOT.parents[1]
 MEMORY_DB = AGENT_ROOT / "data" / "vector_memory.sqlite3"
 MEMORY_THEME_OVERRIDES = AGENT_ROOT / "data" / "memory_theme_overrides.json"
+DREAM_JOURNAL = AGENT_ROOT / "data" / "dream_journal.jsonl"
 MEMORY_THEMES_CACHE_SEC = 60.0
 MEMORY_THEME_MEMBERS_CACHE_SEC = 60.0
 _memory_themes_cache: dict[str, object] = {"at": 0.0, "payload": None}
@@ -767,6 +768,33 @@ def _filter_global_memory_items(
     return filtered, len(theme_scope), len(emotion_matches), emotions, themes, theme_label
 
 
+async def api_memory_dreams(request: web.Request) -> web.Response:
+    """Recent dream replays, newest first. Read-only journal for the LIVE page."""
+    _require_session(request)
+    if not _same_site(request):
+        raise web.HTTPForbidden(text="cross-site request rejected")
+    _cancel_page_shutdown()
+    try:
+        limit = int(request.query.get("limit", "20"))
+    except (TypeError, ValueError):
+        return web.json_response({"error": "limit 必须是整数"}, status=400)
+    if limit < 1 or limit > 50:
+        return web.json_response({"error": "limit 必须在 1-50 之间"}, status=400)
+    try:
+        if str(AGENT_ROOT) not in sys.path:
+            sys.path.insert(0, str(AGENT_ROOT))
+        from animat.dream_replay import read_dream_journal
+        records = await asyncio.to_thread(read_dream_journal, DREAM_JOURNAL, limit)
+    except Exception:
+        log.warning("dream journal read failed", exc_info=True)
+        return web.json_response({"error": "梦境日志读取失败"}, status=500)
+    return web.json_response({
+        "dreams": records,
+        "total": len(records),
+        "last_dream_at": records[0].get("created_at") if records else None,
+    })
+
+
 async def api_memory_themes(_: web.Request) -> web.Response:
     """Small, cached view of long-term themes for the LIVE page."""
     _cancel_page_shutdown()
@@ -1338,6 +1366,7 @@ def main() -> None:
     app.router.add_get("/ws", ws_handler)
     app.router.add_get("/api/health", health)
     app.router.add_get("/api/memory/themes", api_memory_themes)
+    app.router.add_get("/api/memory/dreams", api_memory_dreams)
     app.router.add_get("/api/voices", api_voices)
     app.router.add_post("/api/asr", api_asr)
     app.router.add_post("/api/memory/themes/refresh", api_memory_themes_refresh)

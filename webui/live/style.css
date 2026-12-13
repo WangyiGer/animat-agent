@@ -2470,6 +2470,35 @@ body.continuous-on .mic:not(.listening):not(.transcribing) {
   gap: 8px;
   margin-top: 10px;
 }
+.memory-dream {
+  margin-top: 10px;
+  padding: 9px 11px 10px;
+  border: 1px dashed rgba(167, 139, 250, .30);
+  border-radius: 11px;
+  background: linear-gradient(135deg, rgba(167, 139, 250, .09), rgba(79, 240, 200, .035));
+}
+.memory-dream-label {
+  display: inline-block;
+  margin-right: 7px;
+  color: #c4b5fd;
+  font-size: 9px;
+  letter-spacing: .14em;
+}
+.memory-dream-meta {
+  color: var(--muted);
+  font-size: 9px;
+}
+.memory-dream-text {
+  margin: 5px 0 0;
+  color: var(--text);
+  font-size: 10px;
+  line-height: 1.55;
+  opacity: .82;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
 .memory-theme {
   display: grid;
   gap: 0;

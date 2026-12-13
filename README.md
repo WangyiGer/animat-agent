@@ -5,7 +5,7 @@
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Live](https://img.shields.io/badge/LIVE-127.0.0.1%3A8090-00C2A8)](http://127.0.0.1:8090/)
-[![Tests](https://img.shields.io/badge/tests-94%20passed-brightgreen)](tests/)
+[![Tests](https://img.shields.io/badge/tests-97%20passed-brightgreen)](tests/)
 
 Animat 不是“问一句答一句”的聊天机器人。它把 LLM 放进一个持续运行的身体里：有电量、温度、触摸、声音与视觉输入，有恐惧、好奇、孤独、舒适与敌意等内在回路，也有会随时间遗忘和重新浮现的记忆。
 
@@ -42,6 +42,7 @@ Animat 不是“问一句答一句”的聊天机器人。它把 LLM 放进一�
 | 注意力调制 | 五个注意力回路（danger / social / explore / comfort / hostility）在启动时扩展语义种子词，当前约 155 个 token |
 | 长期记忆 | 离线向量记忆（HashEmbedder，512 维）+ SQLite 持久化，按语义、身体状态、情绪强度和时间新鲜度召回 |
 | 长期主题 | 每 30 分钟把零散记忆聚成最多 4 条主题，并注入思考与对话上下文 |
+| 梦境回放 | 连续空闲 10 分钟后回放 2–5 条情感显著但久未访问的旧记忆；只强化、不改写，并作为“不是刚刚发生”的联想注入下一轮独白 |
 | 电脑 / Agent 操作 | 8 个桌面软件白名单、21 个工具，支持打开软件、发送指令、回读 GUI Agent 回复 |
 | 生命周期 | 页面关闭后回收后台进程，避免常驻占用内存 |
 
@@ -56,6 +57,8 @@ flowchart LR
     H -->|身体状态 / 情绪 / 驱动| C[StreamCortex<br/>持续思维]
     M[(向量记忆<br/>SQLite + numpy)] <-->|召回 / 写入| C
     T[长期记忆主题] --> C
+    M -->|久未访问的高强度记忆| R[DreamReplay<br/>空闲 10 分钟后回放]
+    R -->|只强化 access_count<br/>并注入联想| C
     C -->|logit bias| A[注意力调制<br/>AttentionModulator]
     A --> C
     C --> G[ActionGate<br/>三层门控]
@@ -75,6 +78,7 @@ flowchart LR
 4. **调制**：`AttentionModulator` 不修改模型参数，只对语义 token 聚类施加 logit bias，让“害怕时更容易想到危险”。
 5. **行动**：`ActionGate` 决定哪些想法可以说出来或变成动作，其余留在思考日志里。
 6. **记忆**：发声、动作和重要体验写入向量记忆；下一次相似身体状态会更容易召回。
+7. **梦境**：当连续 10 分钟没有人类语言输入时，`DreamReplay` 从旧记忆里挑出 2–5 条情感显著但久未访问的片段，提高它们的访问权重，并把一段带“这不是刚发生的事”标记的联想交给下一轮自发思维；默认 30 分钟内不会再次做梦。
 
 ---
 
@@ -106,7 +110,8 @@ animat-agent/
 │  ├─ homeostasis.py          # 稳态、情绪合成、驱动仲裁
 │  ├─ attention_modulator.py  # logit bias 与注意力回路
 │  ├─ token_clusters.py       # 注意力语义种子词扩展
-│  ├─ vector_memory.py        # 向量记忆读写、召回、去重、遗忘
+│  ├─ vector_memory.py        # 向量记忆读写、召回、去重、遗忘、回放强化
+│  ├─ dream_replay.py         # 空闲期梦境回放、记忆选择与日志
 │  ├─ embeddings.py           # 离线 HashEmbedder
 │  ├─ memory_themes.py        # 长期记忆主题聚类
 │  ├─ memory_search.py        # 主题记忆流搜索、筛选与排序
@@ -237,6 +242,7 @@ LIVE 服务默认监听 `127.0.0.1:8090`：
 | `GET` | `/ws` | 体征、思维、说话、环境事件 WebSocket |
 | `GET` | `/api/health` | MQTT、ASR、TTS 与运行时健康状态 |
 | `GET` | `/api/memory/themes` | 长期记忆主题（60 秒缓存） |
+| `GET` | `/api/memory/dreams?limit=20` | 最近的梦境回放记录，新的在前；返回每段梦选择的旧记忆摘要与时间 |
 | `GET` | `/api/memory/search?limit=20&offset=0&q=电路&emotion=PANIC&theme=workbench&range=7d&sort=relevance` | 跨主题搜索全部可见长期记忆，可按关键词、主题、情绪和时间范围筛选，返回主题分布与所属主题标签 |
 | `GET` | `/api/memory/search/export?q=电路&emotion=PANIC&sort=relevance` | 按条件导出跨主题完整记忆为 Markdown |
 | `GET` | `/api/memory/themes/{topic}/memories?limit=20&offset=0&q=电路&emotion=PANIC&sort=relevance` | 某个主题下的完整记忆流，支持关键词（多词 AND）、情绪筛选和时间/相关度排序，分页返回（60 秒缓存） |
@@ -263,12 +269,13 @@ curl "http://127.0.0.1:8090/api/tts?text=你好，我是数字生命。&voice=lo
 pytest -q
 ```
 
-当前基线为 **94 passed**，覆盖：
+当前基线为 **97 passed**，覆盖：
 
 - 稳态与情绪混合
 - 生命周期：电量下降 → 恐惧 → 充电恢复
 - 自发行为与主动表达
 - 向量记忆写入、召回、去重、遗忘
+- 梦境回放的空闲/冷却门控、显著记忆选择、访问强化与 JSONL 日志
 - 长期记忆主题聚类（先按工作台/书架/电量/天气/社交分桶，再在桶内聚类）
 - 主题记忆流搜索、多词匹配、情绪筛选、相关度排序与 Markdown 导出；另提供跨主题“全库”搜索、主题筛选和时间范围筛选
 - 注意力 token 聚类与调制器重建
@@ -294,6 +301,7 @@ pytest -q
 - 实际部署可以使用云端 OpenAI 兼容接口；本地 GGUF + GPU 推理是可选路径，不是当前默认运行方式。
 - 传感器目前以模拟器为主，尚未接入真实触觉、听觉、视觉硬件。
 - 长期记忆主题按工作台、书架、电量、天气、社交五个领域先分桶再聚类，LIVE 面板可展开代表记忆、点“全部”翻看该主题完整记忆流，并在记忆流内按关键词和情绪筛选、切换时间/相关度排序，命中的关键词会在摘要和原文中高亮，也可把当前筛选结果导出为 Markdown；“全库”按钮可跨主题搜索全部可见记忆，并可按主题、情绪和时间范围继续收窄、标出每条记忆所属主题（点主题标签可直接只看该主题）；记忆流按日期分组，支持手动触发重建、改名/置顶/隐藏和撤销，调整会持久化，Animat 在 10 秒内重新读取。
+- 梦境回放默认在连续 10 分钟无人类语言输入后触发，30 分钟内不重复；它从旧记忆中选择 2–5 条情感显著、久未访问的片段，提升 `access_count` 与 `last_access`（因此更难被后续遗忘），并写入 `data/dream_journal.jsonl`。LIVE 面板会显示最近一次梦回，模型只把它当联想，不把梦里的旧事说成刚刚发生。可用 `ANIMAT_DREAM_IDLE_SEC`、`ANIMAT_DREAM_COOLDOWN_SEC`、`ANIMAT_DREAM_MAX_MEMORIES` 调整。
 - `hostility` 回路已扩充到约 45 个候选词，启动时会自动吸收与当前 tokenizer 匹配的词。
 
 ---
@@ -309,14 +317,14 @@ pytest -q
 - [ ] 真实传感器硬件接入
 - [ ] 多 Animat 交互
 - [ ] 本地 GPU 推理与模型微调
-- [ ] 空闲期“梦境回放”式记忆固化
+- [x] 空闲期“梦境回放”式记忆固化
 - [x] 长期主题分桶、展开查看、手动重建与改名/置顶/隐藏
 
 ---
 
 ## License 与致谢
 
-本项目基于 [digitopia-research/animat-agent](https://github.com/digitopia-research/animat-agent) 的 MIT 许可代码进行本地化扩展，原始版权归 `digitopia-research` 所有。当前仓库中的语音链路、LIVE 页面、向量记忆、长期主题、注意力 token 扩展、桌面 Agent 工具与本地生命周期改造由 **WangyiGer** 维护。
+本项目基于 [digitopia-research/animat-agent](https://github.com/digitopia-research/animat-agent) 的 MIT 许可代码进行本地化扩展，原始版权归 `digitopia-research` 所有。当前仓库中的语音链路、LIVE 页面、向量记忆、长期主题、梦境回放、注意力 token 扩展、桌面 Agent 工具与本地生命周期改造由 **WangyiGer** 维护。
 
 遵循 [MIT License](LICENSE)。
 
