@@ -6,14 +6,14 @@
 <title>ANIMAT · 活着</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='28' fill='%23070b12' stroke='%234ff0c8' stroke-width='3'/%3E%3Ccircle cx='24' cy='28' r='4' fill='%234ff0c8'/%3E%3Ccircle cx='40' cy='28' r='4' fill='%234ff0c8'/%3E%3C/svg%3E" />
 <link rel="stylesheet" href="/static/style.css?v=20261213t" />
+<link rel="stylesheet" href="/static/neural-panel.css?v=20261214a" />
 </head>
-<body>
+<body data-avatar="ready">
 <div class="app">
   <header class="topbar">
     <div class="brand">ANIMAT<span>LIVE</span></div>
     <div class="topbar-right">
       <button id="mechBtn" class="mech-btn" type="button"><i></i>机制流转</button>
-      <button id="neuroBtn" class="mech-btn neuro" type="button"><i></i>神经信号</button>
       <span id="pcBusy" class="pc-busy" hidden><i></i><span id="pcBusyText">正在操作…</span><button id="pcStop" class="pc-stop" type="button" hidden title="停下正在跑的任务">停下</button></span>
       <div class="conn"><i id="dot"></i><span id="connText">连接中…</span></div>
     </div>
@@ -21,37 +21,42 @@
 
   <main class="layout">
     <section class="stage">
-      <div class="panel-title">身体 <span class="hint">LIVE BODY</span></div>
-
-      <div class="avatar-scene" id="avatarScene">
-        <div class="avatar-bg"><i class="grid"></i><i class="glow"></i><i class="scan"></i><i class="dust"></i></div>
-        <canvas id="avatarCanvas"></canvas>
-        <div class="avatar-fallback" id="avatarFallback" hidden>
-          <div class="fallback-figure" aria-hidden="true"></div>
-          <b>她暂时没有出现在画面里</b>
-          <span>模型或显卡初始化失败了。可以重试一次；如果还是空白，刷新页面即可。</span>
-          <button id="avatarRetry" type="button">重新唤醒她</button>
+      <div class="neural-head">
+        <div class="neural-title">
+          <b>神经基质</b>
+          <em>NEURAL SUBSTRATE</em>
+          <span class="neural-link"><i></i><span id="neuroLink">LIVE</span></span>
         </div>
-        <div class="avatar-loading" id="avatarLoading">正在唤醒她… 0%</div>
+        <div class="neural-counts">
+          <span><em>NEURONS</em><b id="neuroNeurons">1,094</b></span>
+          <span><em>SYNAPSES</em><b id="neuroSynapses">3,208</b></span>
+          <span><em>RATE</em><b id="neuroRate">--</b><small>Hz</small></span>
+        </div>
+      </div>
 
-        <div class="avatar-hud">
-          <div class="battery-ring" id="batteryRing">
+      <div class="neural-view" id="neuralView">
+        <iframe id="neuralFrame" src="/static/assets/neural.html?v=20261214a&amp;embed=1" title="神经基质 · 实时网络重建" loading="eager" allow="fullscreen"></iframe>
+        <div class="neural-view-label"><i></i>3D RECONSTRUCTION · DRAG TO ROTATE</div>
+      </div>
+
+      <div class="neural-foot">
+        <div class="neural-phase">
+          <span class="live-dot" aria-hidden="true"></span>
+          <b id="neuralPhase">等待神经信号…</b>
+          <em>当前回路</em>
+        </div>
+        <div class="neural-vitals">
+          <div class="battery-ring" id="batteryRing" title="身体电量">
             <div class="battery-inner">
               <div class="battery-num"><span id="batteryVal">--</span><small>%</small></div>
               <em id="chargeTag">电量</em>
             </div>
           </div>
-          <div class="hud-stats">
-            <div class="hud-row"><span>体温</span><b id="tempVal">--</b><em>°C</em></div>
-            <div class="hud-row"><span>倾角</span><b id="tiltVal">--</b><em>°</em></div>
-            <div class="hud-row"><span>状态</span><b id="modeVal">待机</b></div>
-          </div>
+          <div class="nv-item"><span>体温</span><b id="tempVal">--</b><em>°C</em></div>
+          <div class="nv-item"><span>倾角</span><b id="tiltVal">--</b><em>°</em></div>
+          <div class="nv-item mode"><span>状态</span><b id="modeVal">待机</b></div>
+          <div class="neural-mood"><span class="emotion" id="emotionBadge">平静</span></div>
         </div>
-
-        <div class="avatar-mood"><span class="emotion" id="emotionBadge">平静</span></div>
-        <div class="avatar-name"><b>ANIMAT</b><span id="avatarForm">少女形态</span><i>在线</i><button class="avatar-switch" id="avatarSwitch" type="button">换成写实</button></div>
-        <div class="avatar-tip">看着她的眼睛 · 对她说句话</div>
-        <div class="avatar-credit" id="avatarCredit" hidden>写实形象 Ember / VTubeMe · CC BY 4.0</div>
       </div>
 
       <div class="vitals">
@@ -221,30 +226,7 @@
   </div>
 </div>
 
-<script src="/static/assets/avatar.bundle.js?v=20261213u" defer></script>
 <script src="/static/app.js?v=20261213t"></script>
-<script src="/static/assets/avatar-actions.js?v=20261212a" defer></script>
-<script src="/static/assets/avatar-look.js?v=20261212a" defer></script>
-<script>
-(() => {
-  const REAL = "/static/assets/realistic/ember-makeup.vrm?v=20261211a";
-  const ANIME = "/static/assets/vivi.vrm?v=20261211a";
-  const btn = document.getElementById("avatarSwitch");
-  const form = document.getElementById("avatarForm");
-  const credit = document.getElementById("avatarCredit");
-  if (!btn || !form) return;
-  const raw = new URLSearchParams(location.search).get("model") || "";
-  const isAnime = raw ? /vivi\.vrm/i.test(raw) : true;
-  form.textContent = isAnime ? "少女形态" : "写实形态";
-  btn.textContent = isAnime ? "换成写实" : "换成少女";
-  if (credit) credit.hidden = isAnime;
-  btn.addEventListener("click", () => {
-    const params = new URLSearchParams(location.search);
-    params.set("model", isAnime ? REAL : ANIME);
-    location.search = params.toString();
-  });
-})();
-</script>
 <script>
 (() => {
   const overlay = document.getElementById('mechOverlay');
@@ -252,15 +234,13 @@
   const viewport = document.getElementById('mechViewport');
   const frame = document.getElementById('mechFrame');
   const mechBtn = document.getElementById('mechBtn');
-  const neuroBtn = document.getElementById('neuroBtn');
   const title = document.getElementById('mechTitle');
   const sub = document.getElementById('mechSub');
   const DW = 1440, DH = 900;
   let scale = 1;
 
   const views = {
-    mech: { src: '/static/assets/flow.html', title: '机制流转', sub: '自我意识 × 数字激素', label: '自我意识 × 数字激素 · 动态流转' },
-    neuro: { src: '/static/assets/neural.html?v=20261208i', title: '神经信号', sub: '大脑网络 × 信号流转', label: '神经信号流转 · 大脑网络' }
+    mech: { src: '/static/assets/flow.html', title: '机制流转', sub: '自我意识 × 数字激素', label: '自我意识 × 数字激素 · 动态流转' }
   };
 
   function fit() {
@@ -291,18 +271,83 @@
     document.body.classList.remove('mech-open');
   }
   mechBtn.addEventListener('click', () => open('mech'));
-  neuroBtn.addEventListener('click', () => open('neuro'));
   document.getElementById('mechClose').addEventListener('click', close);
   overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !overlay.hidden) close(); });
   window.addEventListener('resize', () => { if (!overlay.hidden) fit(); });
 })();
 </script>
+<script>
+(() => {
+  const frame = document.getElementById('neuralFrame');
+  if (!frame) return;
+  const embedCSS = `
+    html.nlb-embed, html.nlb-embed body { overflow: hidden !important; background: #03070c !important; }
+    html.nlb-embed body { display: block !important; }
+    html.nlb-embed #app { width: 100vw !important; height: 100vh !important; padding: 0 !important; display: block !important; background: #03070c !important; }
+    html.nlb-embed #app::after { display: none !important; }
+    html.nlb-embed .header, html.nlb-embed .panel, html.nlb-embed .timeline, html.nlb-embed .scanlines { display: none !important; }
+    html.nlb-embed .layout { display: block !important; height: 100% !important; min-height: 0 !important; }
+    html.nlb-embed .stage { width: 100% !important; height: 100% !important; min-height: 0 !important; border: 0 !important; border-radius: 0 !important; }
+    html.nlb-embed .stage-chrome { opacity: .78 !important; }
+    html.nlb-embed .stage-chrome .corner, html.nlb-embed .stage-chrome .reticle { display: none !important; }
+    html.nlb-embed .stage-chrome .chrome-tl, html.nlb-embed .stage-chrome .chrome-tr { display: none !important; }
+    html.nlb-embed .stage-chrome .chrome-tl { left: 14px !important; top: 12px !important; }
+    html.nlb-embed .stage-chrome .chrome-tr { right: 14px !important; top: 12px !important; }
+    html.nlb-embed .stage-chrome .stage-caption { left: 14px !important; bottom: 12px !important; }
+    html.nlb-embed .stage-chrome .chrome-br { right: 14px !important; bottom: 12px !important; }
+  `;
+
+  function embedNeural() {
+    try {
+      const doc = frame.contentDocument;
+      if (!doc || !doc.head) return;
+      doc.documentElement.classList.add('nlb-embed');
+      if (doc.getElementById('nlbEmbedStyle')) return;
+      const style = doc.createElement('style');
+      style.id = 'nlbEmbedStyle';
+      style.textContent = embedCSS;
+      doc.head.appendChild(style);
+    } catch (_) {}
+  }
+
+  frame.addEventListener('load', () => {
+    embedNeural();
+    setTimeout(embedNeural, 900);
+  });
+
+  const out = {
+    neurons: document.getElementById('neuroNeurons'),
+    synapses: document.getElementById('neuroSynapses'),
+    rate: document.getElementById('neuroRate'),
+    phase: document.getElementById('neuralPhase'),
+    link: document.getElementById('neuroLink')
+  };
+
+  function syncStats() {
+    try {
+      const doc = frame.contentDocument;
+      if (!doc) return;
+      const read = (id) => {
+        const el = doc.getElementById(id);
+        return el ? (el.textContent || '').trim() : '';
+      };
+      if (out.neurons && read('statNeurons')) out.neurons.textContent = read('statNeurons');
+      if (out.synapses && read('statSynapses')) out.synapses.textContent = read('statSynapses');
+      if (out.rate && read('statRate')) out.rate.textContent = read('statRate');
+      if (out.phase && read('statePhase')) out.phase.textContent = read('statePhase');
+      if (out.link && read('linkState')) {
+        const link = read('linkState');
+        out.link.textContent = link;
+        out.link.style.color = link === 'LIVE' ? '#8fe6cf' : '#f1c37d';
+      }
+    } catch (_) {}
+  }
+
+  embedNeural();
+  setInterval(syncStats, 1200);
+  setInterval(embedNeural, 2500);
+})();
+</script>
 </body>
 </html>
-
-
-
-
-
-
