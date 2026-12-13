@@ -49,9 +49,9 @@
         </div>
 
         <div class="avatar-mood"><span class="emotion" id="emotionBadge">平静</span></div>
-        <div class="avatar-name"><b>ANIMAT</b><span id="avatarForm">写实形态</span><i>在线</i><button class="avatar-switch" id="avatarSwitch" type="button">换成少女</button></div>
+        <div class="avatar-name"><b>ANIMAT</b><span id="avatarForm">少女形态</span><i>在线</i><button class="avatar-switch" id="avatarSwitch" type="button">换成写实</button></div>
         <div class="avatar-tip">看着她的眼睛 · 对她说句话</div>
-        <div class="avatar-credit" id="avatarCredit">写实形象 Ember / VTubeMe · CC BY 4.0</div>
+        <div class="avatar-credit" id="avatarCredit" hidden>写实形象 Ember / VTubeMe · CC BY 4.0</div>
       </div>
 
       <div class="vitals">
@@ -221,7 +221,7 @@
   </div>
 </div>
 
-<script src="/static/assets/avatar.bundle.js?v=20261212a" defer></script>
+<script src="/static/assets/avatar.bundle.js?v=20261213u" defer></script>
 <script src="/static/app.js?v=20261213t"></script>
 <script src="/static/assets/avatar-actions.js?v=20261212a" defer></script>
 <script src="/static/assets/avatar-look.js?v=20261212a" defer></script>
@@ -234,7 +234,7 @@
   const credit = document.getElementById("avatarCredit");
   if (!btn || !form) return;
   const raw = new URLSearchParams(location.search).get("model") || "";
-  const isAnime = /vivi\.vrm/i.test(raw);
+  const isAnime = raw ? /vivi\.vrm/i.test(raw) : true;
   form.textContent = isAnime ? "少女形态" : "写实形态";
   btn.textContent = isAnime ? "换成写实" : "换成少女";
   if (credit) credit.hidden = isAnime;
