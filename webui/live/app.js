@@ -46,6 +46,8 @@
     pcStop: $("pcStop"),
     presence: $("presence"),
     presenceText: $("presenceText"),
+    peerPresence: $("peerPresence"),
+    peerText: $("peerText"),
     memoryThemes: $("memoryThemes"),
     memoryRefresh: $("memoryRefresh"),
     memoryManage: $("memoryManage"),
@@ -2350,7 +2352,21 @@
       case "pc_decision":
         if (pcPendingId && pcPendingId === String(d.id || "")) hidePcAsk();
         break;
-      case "desktop_context": {
+            case "peer_state": {
+        // 只显示附近有谁：不展示对端的内部状态或记忆
+        if (!els.peerPresence || !els.peerText) break;
+        const peers = Array.isArray(d.active) ? d.active : [];
+        if (!peers.length) {
+          els.peerPresence.hidden = true;
+          break;
+        }
+        const names = peers.slice(0, 2).map((p) => String(p.display_name || p.agent_id || "同伴")).join("、");
+        els.peerText.textContent = peers.length === 1
+          ? `${names} 也在线`
+          : `${names} 等 ${peers.length} 个同伴在线`;
+        els.peerPresence.hidden = false;
+        break;
+      }case "desktop_context": {
         // 她注意到你在用什么软件 / 你离开又回来：只显示应用名，不显示文档内容
         if (!els.presence || !els.presenceText) break;
         const minutes = Number(d.minutes || 0);

@@ -46,6 +46,7 @@ AGENT_ROOT = ROOT.parents[1]
 MEMORY_DB = AGENT_ROOT / "data" / "vector_memory.sqlite3"
 MEMORY_THEME_OVERRIDES = AGENT_ROOT / "data" / "memory_theme_overrides.json"
 DREAM_JOURNAL = AGENT_ROOT / "data" / "dream_journal.jsonl"
+LIVE_AGENT_ID = os.getenv("ANIMAT_AGENT_ID", "animat-main")
 MEMORY_THEMES_CACHE_SEC = 60.0
 MEMORY_THEME_MEMBERS_CACHE_SEC = 60.0
 _memory_themes_cache: dict[str, object] = {"at": 0.0, "payload": None}
@@ -328,6 +329,10 @@ def topic_kind(topic: str) -> str | None:
     # 桌面在场感：她在看用户此刻用哪个软件
     if topic == "animat/context/desktop":
         return "desktop_context"
+    # 同伴存在感：只转发主 Animat 自己发布的快照，避免对端状态把
+    # 页面上的“附近”误显示成自己。
+    if topic == "animat/peer/state":
+        return "peer_state"
     return None
 
 
@@ -358,6 +363,8 @@ async def mqtt_loop() -> None:
                         continue
                     # 只有 speak 才推到语音层；其它 motor 指令不进前端
                     if topic == "animat/motor" and data.get("command") != "speak":
+                        continue
+                    if kind == "peer_state" and str(data.get("agent_id") or "") != LIVE_AGENT_ID:
                         continue
                     await emit(kind, data)
         except Exception as exc:

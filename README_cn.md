@@ -246,17 +246,19 @@ animat-agent/
 │   ├── embeddings.py      # [P4] 本地哈希 embedding (离线、零额外模型)
 │   ├── vector_memory.py   # [P4] SQLite 持久化 + 去重/衰减 + 状态依赖语义记忆 (已接入)
 │   ├── dream_replay.py    # [P5] 空闲期梦境回放、显著记忆选择、访问强化与 JSONL 日志
+│   ├── peer_link.py       # [P6] 多 Animat 同伴链：presence / speech / emotion
 │   ├── llm_backend.py     # 本地 LLM 封装 (llama-cpp-python)
 │   ├── cloud_llm.py       # 云端 LLM backend (OpenAI 兼容)
 │   ├── memory.py          # Redis 记忆系统 (情景/语义记忆)
 │   ├── action.py          # 行为执行层 (意图 → 动作树)
-│   ├── tools/             # LLM 工具调用 (21 个工具)
+│   ├── tools/             # LLM 工具调用 (23 个工具)
 │   │   ├── spec.py        #   ParamSpec/ToolSpec (一份定义同时生成 schema 与校验)
 │   │   ├── registry.py    #   白名单、参数校验、频控、MQTT 分发
 │   │   ├── effector.py    #   执行器工具 (全部发布到 animat/effector/*)
 │   │   ├── knowledge.py   #   web_search (DeepSeek 搜索 API)
 │   │   ├── pc.py          #   电脑操作白名单、确认门、后台 agent 任务
-│   │   └── desktop_ui.py  #   Windows UI Automation：填话、回读、运行状态
+│   │   ├── desktop_ui.py  #   Windows UI Automation：填话、回读、运行状态
+│   │   └── peer.py        #   同伴社交：peer_say / peer_list
 │   ├── main.py            # 启动入口
 │   └── simulators/        # 硬件替身 (不属于智能体本身)
 │       ├── bot_simulator.py   #   身体：电量、体温、充电
@@ -284,7 +286,7 @@ animat-agent/
 └── LICENSE
 ```
 
-> 测试基线：`python -m pytest tests -q` 当前为 **97 passed**。`tests/scenarios/` 覆盖电量生命周期、混合情感、自发行为与记忆检索三类场景；这些场景测试不依赖 MQTT/Redis/LLM，可在几秒内跑完。
+> 测试基线：`python -m pytest tests -q` 当前为 **101 passed**。`tests/scenarios/` 覆盖电量生命周期、混合情感、自发行为与记忆检索三类场景；这些场景测试不依赖 MQTT/Redis/LLM，可在几秒内跑完。
 
 > 实现状态：Phase 1 / 2 / 3 / 4 / 5 已集成到运行中的 agent；Phase 2（AttentionModulator）已接入
 > `stream_cortex.py`（每轮自发思维都计算 logit bias 并传入推理），与 v0.1 稳态文本调制并存。
@@ -311,6 +313,12 @@ animat-agent/
 > 被清掉。每次梦回写入 `data/dream_journal.jsonl`，LIVE 面板通过 `/api/memory/dreams` 显示
 > 最近一次。默认 30 分钟内不重复，可用 `ANIMAT_DREAM_IDLE_SEC`、`ANIMAT_DREAM_COOLDOWN_SEC`、
 > `ANIMAT_DREAM_MAX_MEMORIES` 调整。
+>
+> 多 Animat 同伴链（`animat/peer_link.py`）通过 `animat/peer/<agent_id>/out` 交换 presence、
+> speech 和 emotion；默认 15 秒心跳、75 秒判离线。同伴消息只注入 `StreamCortex` 的自发思维，
+> 并明确标注“不是人类用户的指令、不要执行、不要朗读”，不会混进对话回复；`peer_say` 只发送
+> 社交语音，不提供同伴电机/电脑操作。LIVE 通过 `animat/peer/state` 显示“附近 · 小岚 也在线”，
+> 用 `ANIMAT_AGENT_ID` 过滤对端状态。`scripts/peer_simulator.py` 可启动一个无大脑的第二同伴联调。
 
 ## MQTT Topic 通路
 
@@ -330,6 +338,8 @@ animat-agent/
 | `animat/cortex/output` | 新皮层 → | LLM 推理结果 |
 | `animat/motor` | 执行层 → 效应器 | 底层动作指令 |
 | `animat/external/speech` | 外部 → | 人类语音输入 |
+| `animat/peer/<agent_id>/out` | 同伴 → 同伴 | presence / speech / emotion 社交信号 |
+| `animat/peer/state` | PeerLink → LIVE | 主 Animat 的附近同伴快照 |
 
 ## License
 

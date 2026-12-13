@@ -284,6 +284,8 @@ class StreamCortex:
         
         # 传感器窗口（Phase 3 核心）
         self.sensor_window: Optional[SensorWindow] = None
+        # 同伴通道（Phase 6 核心）。由 AnimatBrain 注入，只提供社交上下文。
+        self.peer_link = None
 
         # 向量记忆（Phase 4 核心）。由 AnimatBrain 注入；
         # 为空时退回 Redis 的"最近记忆"，不影响启动。
@@ -1144,6 +1146,21 @@ class StreamCortex:
                         + "\n\n[长期记忆主题]\n"
                         + theme_context
                     )
+
+            # 同伴只进入自发思维：这是社交背景，不是人类指令。
+            # 每次取一次上下文，未读的同伴发言只会被消费一次。
+            peer_context = ""
+            if self.peer_link is not None:
+                try:
+                    peer_context = self.peer_link.social_context()
+                except Exception:
+                    logger.debug("peer context failed", exc_info=True)
+            if peer_context:
+                system_prompt = (
+                    system_prompt
+                    + "\n\n[附近的另一个生命体]\n"
+                    + peer_context
+                )
 
             # 空闲期的梦境回放只进入自发思维。它提供联想氛围，
             # 不能把旧事伪装成刚刚发生的传感器事件。

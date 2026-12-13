@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>ANIMAT · 活着</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='28' fill='%23070b12' stroke='%234ff0c8' stroke-width='3'/%3E%3Ccircle cx='24' cy='28' r='4' fill='%234ff0c8'/%3E%3Ccircle cx='40' cy='28' r='4' fill='%234ff0c8'/%3E%3C/svg%3E" />
-<link rel="stylesheet" href="/static/style.css?v=20261213s" />
+<link rel="stylesheet" href="/static/style.css?v=20261213t" />
 </head>
 <body>
 <div class="app">
@@ -65,6 +65,10 @@
         <div class="presence" id="presence" hidden>
           <span class="presence-tag"><i aria-hidden="true"></i>她注意到</span>
           <span id="presenceText">你正在用某个软件</span>
+        </div>
+        <div class="presence peer-presence" id="peerPresence" hidden>
+          <span class="presence-tag"><i aria-hidden="true"></i>附近</span>
+          <span id="peerText" aria-live="polite">另一个生命体也在线</span>
         </div>
         <div class="memory-themes" id="memoryThemes" hidden>
           <div class="memory-head">
@@ -218,7 +222,7 @@
 </div>
 
 <script src="/static/assets/avatar.bundle.js?v=20261212a" defer></script>
-<script src="/static/app.js?v=20261213s"></script>
+<script src="/static/app.js?v=20261213t"></script>
 <script src="/static/assets/avatar-actions.js?v=20261212a" defer></script>
 <script src="/static/assets/avatar-look.js?v=20261212a" defer></script>
 <script>

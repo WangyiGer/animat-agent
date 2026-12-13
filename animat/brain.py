@@ -27,6 +27,8 @@ from animat.embeddings import HashEmbedder
 from animat.vector_memory import VectorMemoryStore
 from animat.memory_themes import MemoryThemeBuilder, MemoryThemeOverrides
 from animat.dream_replay import DreamReplayEngine
+from animat.peer_link import PeerIdentity, PeerLink
+from animat.tools.peer import register_peer_tools
 
 logger = logging.getLogger("animat.brain")
 
@@ -65,6 +67,19 @@ class AnimatBrain:
         self.stream_cortex = StreamCortex(nervous, memory, self.llm)
         self.stream_cortex.sensor_window = self.sensor_window  # Phase 3: 传感器直通
         self.action = ActionExecutor(nervous, memory)
+
+        # 多 Animat：只交换社交信号，不共享身体、记忆或动作权限。
+        self.peer_link = PeerLink(
+            PeerIdentity.from_env(),
+            nervous=self.nervous,
+            emotion_provider=lambda: self.stream_cortex._current_emotion,
+            publish_state=True,
+        )
+        self.stream_cortex.peer_link = self.peer_link
+        try:
+            register_peer_tools(self.peer_link)
+        except Exception:
+            logger.warning("peer tools registration failed", exc_info=True)
 
         # Phase 4: 向量记忆。离线哈希 embedding + SQLite 持久化，
         # 重启后仍能按语义和身体状态召回过去的经历。
@@ -174,6 +189,17 @@ class AnimatBrain:
         await self.stream_cortex.register()
         await self.action.register()
 
+        # 同伴通道在总线连上之后才能订阅；失败不能阻断主体对话。
+        try:
+            await self.peer_link.start()
+            logger.info(
+                "Peer link ready: %s (%s)",
+                self.peer_link.identity.display_name,
+                self.peer_link.identity.agent_id,
+            )
+        except Exception:
+            logger.warning("Peer link start failed", exc_info=True)
+
         self._running = True
         logger.info("═══ Animat Agent v2 Online ═══")
 
@@ -251,6 +277,7 @@ class AnimatBrain:
         for name, action in (
             ("stream_cortex.stop", self.stream_cortex.stop),
             ("stream_cortex.close", self.stream_cortex.close),
+            ("peer_link.close", self.peer_link.close),
             ("save_state", self._save_state),
             ("nervous.stop", self.nervous.stop),
             ("memory.close", self.memory.close),
@@ -443,6 +470,8 @@ class AnimatBrain:
                     "thoughts_per_min": stats["thoughts_per_min"],
                     "conversation_history": recent_conv,
                     "self_info": self_info,
+                    # 附近的其他数字生命体：只给展示层，不参与工具权限。
+                    "peers": self.peer_link.stats(),
                     # 意识流健康度：网页可据此显示"思考中 Ns"或"停滞"
                     "cortex": {
                         "alive": not self._cortex_stalled,

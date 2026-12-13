@@ -79,6 +79,7 @@ You> 你还好吗
 | `scripts/demo_sensor_window.py` | P3 | ~30s | 原始传感器推理 |
 | `scripts/demo_vector_memory.py` | P4 | ~20s | 状态依赖记忆检索 |
 | `scripts/demo_dream_replay.py` | P5 | ~5s | 空闲门控、显著记忆选择、访问强化与冷却 |
+| `scripts/demo_peer_link.py` | P6 | ~1s | 双同伴 presence/speech 与社交上下文 |
 | `scripts/demo_animat_lifecycle.py` | P5 | ~2min | 全栈集成 7 场景 |
 
 ```bash
@@ -112,12 +113,13 @@ python3 -m pytest tests/ -v
 | `test_token_clusters.py` | 7 | 分组候选扩展、跨类去重、上限控制、调制器重建、敌意回路覆盖 |
 | `test_vector_memory.py` | 9 | 写入、召回、去重、遗忘与状态偏置 |
 | `test_dream_replay.py` | 3 | 空闲/冷却门控、显著记忆选择、访问强化与 JSONL 日志 |
+| `test_peer_link.py` | 4 | 协议校验、自身/他人过滤、双 Animat 发言、工具边界与提示注入隔离 |
 | `test_voice_local_tts.py` | 3 | 本地 TTS、音色与语音回退 |
 | Scenario: Lifecycle | 3 | 电量下降→FEAR→充电恢复，传感器到 BodyState，低电经历同态召回 |
 | Scenario: Emotion Mixing | 4 | 恐惧+关怀、疼痛升级 RAGE、安全抚摸、PANIC 压过 PLAY |
 | Scenario: Spontaneous | 4 | 主动说/自言自语分类、记忆检索词拼接、低电经历召回 |
 
-合计 **97 passed**。`test_memory_themes.py` 会验证“工作台/书架/电量/天气/社交”分桶，避免 300 多条记忆全部塌成一条主题；同时验证改名、置顶、隐藏、恢复和撤销持久化。`test_memory_search.py` 验证记忆流的关键词多词匹配、情绪筛选、主题筛选、时间范围筛选和相关度排序；`test_memory_export.py` 验证 Markdown 导出结构；`test_dream_replay.py` 验证梦境只在空闲/冷却条件满足时发生，并确实提升被回放记忆的访问权重。
+合计 **101 passed**。`test_memory_themes.py` 会验证“工作台/书架/电量/天气/社交”分桶，避免 300 多条记忆全部塌成一条主题；同时验证改名、置顶、隐藏、恢复和撤销持久化。`test_memory_search.py` 验证记忆流的关键词多词匹配、情绪筛选、主题筛选、时间范围筛选和相关度排序；`test_memory_export.py` 验证 Markdown 导出结构；`test_dream_replay.py` 验证梦境只在空闲/冷却条件满足时发生，并确实提升被回放记忆的访问权重。
 
 ---
 

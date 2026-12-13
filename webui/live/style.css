@@ -1875,6 +1875,12 @@ body.speaking .avatar-scene {
   background: linear-gradient(90deg, rgba(143, 230, 207, .12), transparent 70%);
 }
 .presence[data-state="back"] .presence-tag { color: #a6f0db; }
+.presence.peer-presence {
+  border-color: rgba(167, 139, 250, .22);
+  background: linear-gradient(90deg, rgba(167, 139, 250, .09), transparent 70%);
+}
+.peer-presence .presence-tag { color: #c4b5fd; }
+.peer-presence #peerText { color: rgba(224, 216, 244, .9); }
 
 /* ── 意识流：保留时间线，降低"仪表盘感" ── */
 .stream-weather {
