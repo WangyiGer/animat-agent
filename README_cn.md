@@ -331,8 +331,7 @@ animat-agent/
 | `animat/feeling` | 感知层 → 边缘系统 | 感受事件 |
 | `animat/reflex` | 感知层 → 效应器 | 反射弧（绕过 LLM） |
 | `animat/emotion` | 边缘系统内部 | 情感回路激活 |
-| `animat/cortex/prompt` | 边缘系统 → 新皮层 | 动态 System Prompt |
-| `animat/cortex/intents` | 边缘系统 → 新皮层 | 意图选项空间约束 |
+| `animat/arbitration` | 边缘系统 → 新皮层 | 情感仲裁结果（驱动 BodyState / 代谢状态） |
 | `animat/cortex/memory_bias` | 边缘系统 → 新皮层 | 记忆检索偏向 |
 | `animat/cortex/input` | → 新皮层 | 唤醒 LLM |
 | `animat/cortex/output` | 新皮层 → | LLM 推理结果 |

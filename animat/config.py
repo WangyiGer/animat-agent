@@ -22,8 +22,8 @@ class Topic:
     ARBITRATION     = "animat/arbitration"         # 马斯洛仲裁结果
 
     # ── 躯体标记（边缘系统 → 新皮层）──
-    SOMATIC_PROMPT  = "animat/cortex/prompt"       # 动态系统提示词
-    SOMATIC_INTENTS = "animat/cortex/intents"      # 意图选项空间
+    # v0.1 的 SOMATIC_PROMPT / SOMATIC_INTENTS 已在 Phase 2 移除：
+    # 身体状态改为调制采样参数（BodyState / AttentionModulator / MetabolicState）。
     SOMATIC_MEMORY  = "animat/cortex/memory_bias"  # 记忆检索偏向
 
     # ── 意识推理（新皮层输入/输出）──

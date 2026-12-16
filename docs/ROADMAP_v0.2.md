@@ -212,9 +212,9 @@ class MetabolicState:
 - [x] `BodyState`（已合并在 `animat/attention_modulator.py`，未单拆 `body_state.py`）
 - [x] `animat/attention_modulator.py` — Logit bias 计算，已接入 `stream_cortex.py`
 - [x] `animat/token_clusters.py` — Token 语义聚类（离线候选分组 + HashEmbedder 过滤）
-- [ ] `MetabolicState`（当前由稳态驱力和推理采样参数间接表达，尚未单拆）
-- [ ] 删除 `homeostasis.py` 中的 `_build_emotional_prompt()`（当前仍保留旧通道，待确认无调用后移除）
-- [ ] 删除 `homeostasis.py` 中的 `EMOTION_INTENT_MAP`（当前仍保留旧意图约束，待移除）
+- [x] `animat/metabolic_state.py` — 代谢状态映射为 temperature / top_p / repetition_penalty / 思维节拍，已接入 `StreamCortex`（自发思维、对话回复与循环间隔）和两套 LLM 后端；测试见 `tests/test_metabolic_state.py`
+- [x] 删除 `homeostasis.py` 中的 `_build_emotional_prompt()`（旧 Prompt 通道已移除；身体读数改由 `StreamCortex` 从结构化 vitals 生成中性事实）
+- [x] 删除 `homeostasis.py` 中的 `EMOTION_INTENT_MAP`（旧意图约束已移除，`Intent` 枚举、`SOMATIC_PROMPT` / `SOMATIC_INTENTS` 话题一并清理）
 
 ---
 
@@ -267,7 +267,7 @@ class SensorWindow:
 ### 交付物
 - [x] `animat/sensor_window.py` — 传感器数据窗口，已注入 `StreamCortex.sensor_context`
 - [x] `animat/perception.py` 重构：保留反射弧，原始帧写入 `SensorWindow`，`AttentionHint` 作为注意力提示
-- [ ] 测试：LLM 能从原始压力序列中识别出“温柔抚摸”和“突然撞击”
+- [x] 测试：LLM 能从原始压力序列中识别出“温柔抚摸”和“突然撞击”（`tests/scenarios/test_pressure_recognition.py`；默认跳过真实调用，设 `ANIMAT_RUN_LLM_EVAL=1` 用当前云端/本地后端跑，已用 SenseNova 实测通过）
 
 ---
 

@@ -9,7 +9,7 @@ from animat.homeostasis import (
     EmotionalState,
     VITAL_CONFIGS,
 )
-from animat.config import HomeostasisConfig, EmotionConfig
+from animat.config import HomeostasisConfig, EmotionConfig, Topic
 from animat.perception import FeelingType
 
 
@@ -109,19 +109,15 @@ class TestFeelingDecay:
         assert sorted_by_time[0][1] > sorted_by_time[-1][1]
 
 
-class TestSomaticPromptBuilding:
-    """躯体标记 Prompt 构建测试"""
+class TestSomaticMarkers:
+    """Phase 2：旧的情绪 Prompt / 意图约束通道已移除，只保留记忆偏向与仲裁广播"""
 
-    def test_mixed_emotions_in_prompt(self, mock_nervous, mock_memory):
-        """混合情感应该都在 Prompt 中体现"""
+    @pytest.mark.asyncio
+    async def test_somatic_markers_skip_removed_prompt_and_intent_channels(
+        self, mock_nervous, mock_memory
+    ):
         engine = HomeostasisEngine(mock_nervous, mock_memory)
-        engine._vitals = {
-            Vital.VIABILITY: 15.0,
-            Vital.INTEGRITY: 90.0,
-            Vital.AFFILIATION: 70.0,
-            Vital.COMPETENCE: 70.0,
-            Vital.EXPLORATION: 60.0,
-        }
+        engine._vitals[Vital.VIABILITY] = 10.0
         dominant = EmotionalState(
             circuit=EmotionCircuit.FEAR, intensity=0.8,
             cause="电量极低", drives=["viability"], feelings=[]
@@ -130,18 +126,26 @@ class TestSomaticPromptBuilding:
             circuit=EmotionCircuit.CARE, intensity=0.2,
             cause="被温柔对待", drives=["affiliation"], feelings=[]
         )
-        prompt = engine._build_emotional_prompt(dominant, [dominant, secondary])
-        assert "FEAR" in prompt
-        assert "CARE" in prompt
-        assert "viability" in prompt
 
-    def test_danger_state_in_prompt(self, mock_nervous, mock_memory):
-        """危险状态应在 Prompt 中提及"""
-        engine = HomeostasisEngine(mock_nervous, mock_memory)
-        engine._vitals[Vital.VIABILITY] = 10.0
-        dominant = EmotionalState(
-            circuit=EmotionCircuit.FEAR, intensity=0.7,
-            cause="low battery", drives=["viability"], feelings=[]
+        await engine._generate_somatic_markers(dominant, [dominant, secondary])
+
+        topics = [call.args[0] for call in mock_nervous.fire.await_args_list]
+        assert Topic.SOMATIC_MEMORY in topics
+        assert Topic.ARBITRATION in topics
+        # v0.1 的文本提示词通道和意图白名单不再发布
+        assert "animat/cortex/prompt" not in topics
+        assert "animat/cortex/intents" not in topics
+
+        arbitration = next(
+            call.args[1] for call in mock_nervous.fire.await_args_list
+            if call.args[0] == Topic.ARBITRATION
         )
-        prompt = engine._build_emotional_prompt(dominant, [dominant])
-        assert "极度危险" in prompt
+        assert arbitration["dominant_emotion"] == "FEAR"
+        assert arbitration["all_emotions"][1][0] == "CARE"
+
+    def test_legacy_prompt_and_intent_map_are_removed(self):
+        import animat.homeostasis as homeostasis
+
+        assert not hasattr(homeostasis, "EMOTION_INTENT_MAP")
+        assert not hasattr(homeostasis, "Intent")
+        assert not hasattr(HomeostasisEngine, "_build_emotional_prompt")

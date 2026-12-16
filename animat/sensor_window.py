@@ -61,8 +61,9 @@ class SensorFrame:
         数字更容易被模型正确理解，也更不容易被自由发挥成幻觉。
         """
         # 用真实时钟而非取模：旧实现 ts % 1000 会让时间戳周期性跳变，
-        # 模型可能把跳变误读成异常。
-        ts = datetime.fromtimestamp(self.timestamp).strftime("%H:%M:%S")
+        # 模型可能把跳变误读成异常。带毫秒（00:00:01.250）是为了让快速
+        # 连续的高频帧（例如 10Hz 触觉）能看出先后与间隔。
+        ts = datetime.fromtimestamp(self.timestamp).strftime("%H:%M:%S.%f")[:-3]
         event_text = self.raw_payload.get("event_text") if self.raw_payload else None
         if event_text is not None and not isinstance(event_text, str):
             event_text = str(event_text)
@@ -159,12 +160,15 @@ class SensorWindow:
         self._latest_frame: Optional[SensorFrame] = None
 
     # ── 数据写入 ──
-    def add_frame(self, modality: str, payload: dict):
-        """添加一帧传感器数据"""
+    def add_frame(self, modality: str, payload: dict, timestamp: Optional[float] = None):
+        """添加一帧传感器数据。
+
+        timestamp 可显式指定（回放/测试用）；缺省时使用当前时钟。
+        """
         if not isinstance(payload, dict):
             logger.warning("Ignoring non-dict %s sensor frame: %r", modality, payload)
             return
-        now = time.time()
+        now = time.time() if timestamp is None else float(timestamp)
         
         # 提取标准字段。MQTT 是不可信输入：这里统一做类型归一化，
         # 否则下游的 float 格式化/减法会在字符串或 null 上抛异常，
@@ -272,9 +276,11 @@ class SensorWindow:
             if not frames:
                 continue
             
+            # 通道说明只给物理量纲与取值范围，不写"多少算抚摸/撞击"——
+            # 那是感知层翻译的残留，会把答案直接喂给模型（Phase 3 去层化）。
             label = {
-                "intero": "## 🫀 身体内部感觉 (电量充足=80-100%, 正常温度=35-40°C)",
-                "touch": "## ✋ 触觉 (<0.2=轻柔, >0.7=撞击)",
+                "intero": "## 🫀 身体内部感觉 (电量=0-100%, 温度=°C, 倾角=°)",
+                "touch": "## ✋ 触觉 (压力=0.00 无接触 ~ 1.00 满量程, 电容=接触面积指数, 位置=x,y 0-1)",
                 "vision": "## 👁 视觉",
                 "audio": "## 👂 听觉",
             }.get(modality, f"## {modality}")

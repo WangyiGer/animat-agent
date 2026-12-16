@@ -259,6 +259,7 @@ class LocalLLM:
         messages: list[dict],
         max_tokens: int = 200,
         temperature: Optional[float] = None,
+        top_p: Optional[float] = None,
         logit_bias: Optional[dict[int, float]] = None,
         tools: Optional[list[dict]] = None,
         tool_choice: str = "auto",
@@ -270,6 +271,7 @@ class LocalLLM:
             messages: chat messages
             max_tokens: 最大生成 token 数
             temperature: 温度（None=使用默认）
+            top_p: 核采样阈值（None=使用默认；Phase 2c 代谢状态可覆盖）
             logit_bias: token_id → bias_value 映射（Phase 2 注意力调制器用）
             tools: OpenAI tools schema 列表；None 表示本轮不做工具调用
             tool_choice: "auto" 让模型自行决定是否调用
@@ -279,7 +281,7 @@ class LocalLLM:
             messages=messages,
             max_tokens=max_tokens,
             temperature=temperature or self.config.temperature,
-            top_p=self.config.top_p,
+            top_p=self.config.top_p if top_p is None else top_p,
             logit_bias=logit_bias,
         )
         if tools:
@@ -355,8 +357,10 @@ class LocalLLM:
         messages: list[dict],
         max_tokens: int = 200,
         temperature: Optional[float] = None,
+        top_p: Optional[float] = None,
         logit_bias: Optional[dict[int, float]] = None,
         tools: Optional[list[dict]] = None,
+        repetition_penalty: Optional[float] = None,
     ):
         """
         流式推理 — 返回生成器，每个 token 实时产出
@@ -372,10 +376,13 @@ class LocalLLM:
             messages=messages,
             max_tokens=max_tokens,
             temperature=temperature or self.config.temperature,
-            top_p=self.config.top_p,
+            top_p=self.config.top_p if top_p is None else top_p,
             logit_bias=logit_bias,
             stream=True,
         )
+        if repetition_penalty is not None:
+            # 本地 llama.cpp 用 repeat_penalty 抑制刻板复读（Phase 2c）
+            kwargs["repeat_penalty"] = repetition_penalty
         if tools:
             kwargs["tools"] = tools
             kwargs["tool_choice"] = "auto"
@@ -477,6 +484,9 @@ class LocalLLM:
         conversation_context: Optional[list[dict]] = None,
         tools: Optional[list[dict]] = None,
         tool_results: Optional[list[str]] = None,
+        temperature: Optional[float] = None,
+        top_p: Optional[float] = None,
+        repetition_penalty: Optional[float] = None,
     ):
         """
         恒常意识流的核心方法: 产生一个"思维"
@@ -550,7 +560,15 @@ class LocalLLM:
         return self.stream_complete(
             messages=messages,
             max_tokens=max_tokens,
-            temperature=self.config.temperature * 1.2,  # 思维阶段温度略高，鼓励多样性
+            # Phase 2c: 代谢状态传入的 temperature 优先；未传时维持旧的
+            # "思维阶段温度略高，鼓励多样性"默认值。
+            temperature=(
+                self.config.temperature * 1.2
+                if temperature is None
+                else temperature
+            ),
+            top_p=top_p,
+            repetition_penalty=repetition_penalty,
             logit_bias=logit_bias,
             tools=tools,
         )

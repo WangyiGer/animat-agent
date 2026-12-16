@@ -8,8 +8,9 @@
   4. 马斯洛仲裁: 解决多回路冲突
 
 订阅: animat/feeling
-发布: animat/homeostasis/state, animat/emotion, animat/arbitration
-      animat/cortex/prompt, animat/cortex/intents, animat/cortex/memory_bias
+发布: animat/homeostasis/state, animat/emotion, animat/arbitration,
+      animat/cortex/memory_bias
+      （v0.1 的 animat/cortex/prompt、animat/cortex/intents 已在 Phase 2 移除）
 """
 
 import time
@@ -85,42 +86,6 @@ class EmotionalState:
             drives=self.drives[:],
             feelings=self.feelings[:],
         )
-
-
-# ─────────────── 意图定义 ───────────────
-# 全局意图池 — LLM只能从中选择
-class Intent(str, Enum):
-    # 生存/安全
-    SEEK_CHARGE    = "seek_charge"      # 寻找充电
-    FLEE           = "flee"             # 逃避
-    WARN           = "warn"             # 警告
-    SELF_PROTECT   = "self_protect"     # 自我保护
-    # 社交
-    SEEK_COMPANY   = "seek_company"     # 寻求陪伴
-    EXPRESS_NEED   = "express_need"     # 表达需求
-    COMFORT        = "comfort"          # 安抚他人
-    # 认知
-    ASK_HELP       = "ask_help"         # 求助
-    LEARN          = "learn"            # 学习
-    # 探索/玩耍
-    EXPLORE        = "explore"          # 探索
-    PLAY           = "play"             # 玩耍
-    CHAT           = "chat"             # 闲聊
-    # 休息
-    REST           = "rest"             # 休息
-    IDLE           = "idle"             # 发呆
-
-
-# 各情感回路允许的意图子集
-EMOTION_INTENT_MAP: dict[EmotionCircuit, list[Intent]] = {
-    EmotionCircuit.FEAR:    [Intent.SEEK_CHARGE, Intent.FLEE, Intent.WARN, Intent.EXPRESS_NEED],
-    EmotionCircuit.RAGE:    [Intent.WARN, Intent.SELF_PROTECT, Intent.FLEE],
-    EmotionCircuit.PANIC:   [Intent.SEEK_COMPANY, Intent.EXPRESS_NEED, Intent.ASK_HELP],
-    EmotionCircuit.SEEKING: [Intent.SEEK_COMPANY, Intent.EXPLORE, Intent.ASK_HELP, Intent.LEARN],
-    EmotionCircuit.CARE:    [Intent.COMFORT, Intent.CHAT, Intent.EXPRESS_NEED],
-    EmotionCircuit.PLAY:    [Intent.PLAY, Intent.CHAT, Intent.EXPLORE, Intent.LEARN],
-    EmotionCircuit.LUST:    [],
-}
 
 
 # ── 感受时效性配置 ──
@@ -389,24 +354,18 @@ class HomeostasisEngine:
         self, dominant: EmotionalState, all_emotions: list[EmotionalState]
     ):
         """
-        躯体标记: 三条通路安全影响LLM
-        
-        改进: all_emotions 包含主导情感和次导情感(已衰减)，
-        Prompt 构建将描述完整的情感混合状态
+        躯体标记: 两条通路安全影响LLM
+
+        v0.2 Phase 2 起，v0.1 的两条旧通道已移除：
+          - 动态情绪 Prompt（SOMATIC_PROMPT）→ 身体状态改由 BodyState
+            驱动 logit_bias 与 MetabolicState 采样参数，不再写进提示词；
+          - 意图空间约束（SOMATIC_INTENTS / EMOTION_INTENT_MAP）→ 行为由
+            模型自己决定是否调用工具，不再用意图白名单封杀。
+        现在只保留：
+          1. 记忆检索偏向（主导+次导情感）
+          2. 仲裁结果广播（供 StreamCortex 更新 BodyState / 代谢状态）
         """
-        # 1. 动态 System Prompt
-        prompt = self._build_emotional_prompt(dominant, all_emotions)
-        await self.nervous.fire(Topic.SOMATIC_PROMPT, {"prompt": prompt})
-
-        # 2. 意图空间约束 (基于主导情感)
-        allowed_intents = EMOTION_INTENT_MAP.get(dominant.circuit, [Intent.IDLE])
-        await self.nervous.fire(Topic.SOMATIC_INTENTS, {
-            "allowed": [i.value for i in allowed_intents],
-            "blocked": [i.value for i in Intent if i not in allowed_intents],
-            "dominant_emotion": dominant.circuit.value,
-        })
-
-        # 3. 记忆检索偏向 (主导+次导的综合)
+        # 记忆检索偏向 (主导+次导的综合)
         bias = self._compute_memory_bias(dominant, all_emotions)
         await self.nervous.fire(Topic.SOMATIC_MEMORY, bias)
 
@@ -419,38 +378,6 @@ class HomeostasisEngine:
             "all_emotions": [(e.circuit.value, round(e.intensity, 2)) for e in all_emotions],
             "timestamp": time.time(),
         })
-
-    def _build_emotional_prompt(
-        self, dominant: EmotionalState, all_emotions: list[EmotionalState]
-    ) -> str:
-        """根据情感状态构建动态System Prompt片段，包含混合情感描述"""
-        vital_desc = []
-        for vital, val in self._vitals.items():
-            cfg = VITAL_CONFIGS[vital]
-            if val < cfg["danger"]:
-                vital_desc.append(f"你的{vital.value}处于极度危险水平({val:.0f}%)，必须尽快处理")
-            elif val < cfg["safe_min"]:
-                # 仅在低位给一句轻提示，避免每轮都把思维锁死在"找充电"上
-                if vital == Vital.VIABILITY:
-                    vital_desc.append(f"你的电量偏低({val:.0f}%)，有余力时留意即可，不必时刻挂念")
-                else:
-                    vital_desc.append(f"你的{vital.value}偏低({val:.0f}%)")
-
-        # 主导情感
-        emotion_desc = f"你当前的主要情绪是{dominant.circuit.value}，因为{dominant.cause}。"
-        
-        # 次导情感
-        if len(all_emotions) > 1:
-            secondary_desc = []
-            for e in all_emotions[1:]:
-                secondary_desc.append(
-                    f"同时你感到一丝{e.circuit.value}(强度{e.intensity:.2f})，因为{e.cause}"
-                )
-            emotion_desc += " " + "；".join(secondary_desc) + "。"
-        
-        state_desc = " ".join(vital_desc) if vital_desc else "你的各项生理指标正常。"
-
-        return f"{emotion_desc}{state_desc}"
 
     def _compute_memory_bias(
         self, dominant: EmotionalState, all_emotions: list[EmotionalState]

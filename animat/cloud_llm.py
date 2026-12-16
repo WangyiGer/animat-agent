@@ -143,6 +143,7 @@ class CloudLLM:
         messages: list[dict],
         max_tokens: int = 200,
         temperature: Optional[float] = None,
+        top_p: Optional[float] = None,
         logit_bias: Optional[dict[int, float]] = None,
         conversation_context: Optional[list[dict]] = None,
         tools: Optional[list[dict]] = None,
@@ -159,7 +160,7 @@ class CloudLLM:
             messages=messages,
             max_tokens=max_tokens,
             temperature=temperature or self.config.temperature,
-            top_p=self.config.top_p,
+            top_p=self.config.top_p if top_p is None else top_p,
         )
         if logit_bias:
             kwargs["logit_bias"] = {str(k): v for k, v in logit_bias.items()}
@@ -197,8 +198,10 @@ class CloudLLM:
         messages: list[dict],
         max_tokens: int = 200,
         temperature: Optional[float] = None,
+        top_p: Optional[float] = None,
         logit_bias: Optional[dict[int, float]] = None,
         tools: Optional[list[dict]] = None,
+        repetition_penalty: Optional[float] = None,
     ):
         """
         流式推理 — 兼容 LocalLLM 的 StreamThought 产出。
@@ -206,6 +209,10 @@ class CloudLLM:
         tools 会原样交给 OpenAI 兼容接口；模型返回的 delta.tool_calls
         在流结束时汇总成一个 StreamThought.tool_calls，交给上层执行。
         部分模型仍会把调用写在 content 的 <tool_call> 标签里，这里同样兜底解析。
+
+        repetition_penalty 仅为与 LocalLLM 保持同一调用签名而接受：
+        OpenAI 兼容接口没有 repeat_penalty 这一概念，云端的复读抑制
+        交给 frequency/presence penalty 的网关默认值，这里不发送。
         """
         self._ensure_loaded()
         kwargs = dict(
@@ -213,7 +220,7 @@ class CloudLLM:
             messages=messages,
             max_tokens=max_tokens,
             temperature=temperature or self.config.temperature,
-            top_p=self.config.top_p,
+            top_p=self.config.top_p if top_p is None else top_p,
             stream=True,
         )
         if logit_bias:
@@ -335,6 +342,9 @@ class CloudLLM:
         conversation_context: Optional[list[dict]] = None,
         tools: Optional[list[dict]] = None,
         tool_results: Optional[list[str]] = None,
+        temperature: Optional[float] = None,
+        top_p: Optional[float] = None,
+        repetition_penalty: Optional[float] = None,
     ):
         """
         恒常意识流核心方法: 产生一个"思维"（与 LocalLLM 同签名）。
@@ -385,7 +395,14 @@ class CloudLLM:
         return self.stream_complete(
             messages=messages,
             max_tokens=max_tokens,
-            temperature=self.config.temperature * 1.2,
+            # Phase 2c: 代谢状态传入的 temperature 优先；未传时维持旧默认。
+            temperature=(
+                self.config.temperature * 1.2
+                if temperature is None
+                else temperature
+            ),
+            top_p=top_p,
+            repetition_penalty=repetition_penalty,
             # 云端 API 不支持 token 级 logit_bias，传了只会 400 再重试，白白多一轮
             logit_bias=None,
             tools=tools,

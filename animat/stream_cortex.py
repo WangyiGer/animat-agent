@@ -33,6 +33,7 @@ from animat.thought import (
 )
 from animat.tools import init_tools, registry, tools_enabled
 from animat.attention_modulator import AttentionModulator, BodyState
+from animat.metabolic_state import MetabolicState
 from animat.sensor_window import SensorWindow
 from animat.presence import Presence
 from animat.memory_themes import build_theme_context
@@ -188,6 +189,29 @@ _LEGACY_INTENT_RE = re.compile(
 )
 
 
+def _format_body_readout(vitals: dict) -> str:
+    """把稳态指标拼成一行中性事实读数（不含情绪评价或行动指令）。
+
+    Phase 2 移除了 homeostasis 的情绪化提示词通道后，对话与兜底上下文里的
+    "身体状态"由这里直接从事务性 vitals 生成——它只是读数，如何解读交给
+    模型自己；更底层的倾向性由 logit_bias 和 MetabolicState 调制。
+    """
+
+    def pct(key: str) -> str:
+        try:
+            return f"{float(vitals.get(key, 0.0)):.0f}%"
+        except (TypeError, ValueError):
+            return "未知"
+
+    return (
+        f"身体读数：电量 {pct('viability')}，"
+        f"完好 {pct('integrity')}，"
+        f"归属 {pct('affiliation')}，"
+        f"胜任 {pct('competence')}，"
+        f"探索 {pct('exploration')}。"
+    )
+
+
 class StreamCortex:
     """
     恒常意识流引擎
@@ -281,6 +305,8 @@ class StreamCortex:
         # 注意力调制器（Phase 2 核心）
         self.modulator = AttentionModulator()
         self._body_state = BodyState()
+        # 代谢状态（Phase 2c）：把身体状态映射成 temperature/top_p/节拍
+        self.metabolic = MetabolicState()
         
         # 传感器窗口（Phase 3 核心）
         self.sensor_window: Optional[SensorWindow] = None
@@ -421,8 +447,7 @@ class StreamCortex:
 
     async def register(self):
         """注册神经末梢"""
-        # 接收躯体标记更新（从 homeostasis.py 来，保留兼容）
-        await self.nervous.listen(Topic.SOMATIC_PROMPT, self._on_body_context_update)
+        # 接收情感仲裁结果（身体状态由 ARBITRATION + Redis 稳态读数同步）
         await self.nervous.listen(Topic.ARBITRATION, self._on_emotion_update)
         # 外部语音输入
         await self.nervous.listen("animat/external/speech", self._on_external_speech)
@@ -526,22 +551,19 @@ class StreamCortex:
         self._reply_executor = None
 
     # ── 身体状态更新回调 ──
-    async def _on_body_context_update(self, topic: str, payload: dict):
-        """接收从 homeostasis.py 来的身体状态上下文（保留兼容）"""
-        prompt = payload.get("prompt", "")
-        if prompt:
-            self._body_context = prompt
-
     async def _on_emotion_update(self, topic: str, payload: dict):
-        """接收情感仲裁结果，同步更新 BodyState"""
+        """接收情感仲裁结果，同步更新 BodyState 与中性身体读数"""
         self._current_emotion = payload.get("dominant_emotion", self._current_emotion)
         self._drive_level = payload.get("intensity", self._drive_level)
         
-        # 从稳态值更新 BodyState（用于注意力调制）
+        # 从稳态值更新 BodyState（用于注意力/代谢调制）。
+        # 身体读数直接由结构化 vitals 生成，不再走 homeostasis 的
+        # 情绪化提示词通道（Phase 2 已移除）。
         try:
             vitals = await self.memory.load_state("animat:homeostasis")
             if vitals:
                 self._body_state = BodyState.from_vitals(vitals)
+                self._body_context = _format_body_readout(vitals)
         except Exception:
             pass
 
@@ -821,12 +843,18 @@ class StreamCortex:
         # 7. 动态等待间隔
         if external_text:
             wait_sec = self.RESPONSE_COOLDOWN  # 回应后进入静默期，不急着再说话
-        elif max_drive > 0.5:
-            wait_sec = self.THINK_INTERVAL_DRIVEN
-        elif max_drive < 0.2:
-            wait_sec = self.THINK_INTERVAL_IDLE
         else:
-            wait_sec = self.THINK_INTERVAL_SEC
+            if max_drive > 0.5:
+                wait_sec = self.THINK_INTERVAL_DRIVEN
+            elif max_drive < 0.2:
+                wait_sec = self.THINK_INTERVAL_IDLE
+            else:
+                wait_sec = self.THINK_INTERVAL_SEC
+            # Phase 2c: 代谢节拍——唤醒/探索旺盛时思维更快，无聊时慢下来。
+            # object.__new__ 构造的轻量测试对象没有 metabolic，按 1.0 处理。
+            metabolic = getattr(self, "metabolic", None)
+            if metabolic is not None:
+                wait_sec *= getattr(metabolic, "pace", 1.0)
 
         # 引入随机抖动，避免机械节奏
         import random
@@ -1091,6 +1119,9 @@ class StreamCortex:
 
     async def _think_spontaneous(self, system_prompt: str) -> Optional[Thought]:
         """产生自发思维"""
+        # 代谢状态（Phase 2c）：按当前身体状态刷新 sampling 参数，
+        # 本轮的自发思维（含溢出重试）共用这一组值。
+        metabolic = self.metabolic.update(self._body_state)
         # 获取记忆：优先按当前身体状态 + 场景做向量召回，
         # 没有向量库时退回"最近 3 条"。
         recent_memories = []
@@ -1215,6 +1246,10 @@ class StreamCortex:
                     conversation_context=recent_conv,
                     tools=self._enabled_tools(),
                     tool_results=self._current_tool_results() or None,
+                    # ← Phase 2c: 代谢状态决定采样随机性与多样性
+                    temperature=metabolic.temperature,
+                    top_p=metabolic.top_p,
+                    repetition_penalty=metabolic.repetition_penalty,
                 ),
                 should_stop=lambda: bool(self._pending_external_text),
             )
@@ -1242,6 +1277,9 @@ class StreamCortex:
                             max_tokens=self.MAX_THINK_TOKENS,
                             conversation_context=None,
                             tools=None,
+                            temperature=metabolic.temperature,
+                            top_p=metabolic.top_p,
+                            repetition_penalty=metabolic.repetition_penalty,
                         ),
                         should_stop=lambda: bool(self._pending_external_text),
                     )
@@ -1299,6 +1337,8 @@ class StreamCortex:
         self, system_prompt: str, external_text: str
     ) -> Optional[Thought]:
         """产生对人类的回复思维"""
+        # 对话轮的采样同样受代谢状态影响：恐惧/虚弱时收窄，放松时更自然。
+        metabolic = self.metabolic.update(self._body_state)
         # 对话场景使用专用 prompt：直接口语回答，不写肢体动作描写
         system_prompt = DIALOGUE_SYSTEM_PROMPT.format(
             body_context=(
@@ -1385,6 +1425,8 @@ class StreamCortex:
                 messages=messages,
                 max_tokens=self.MAX_REPLY_TOKENS,
                 tools=self._enabled_tools(),
+                temperature=metabolic.temperature,
+                top_p=metabolic.top_p,
             )
             choice = response["choices"][0]
             tool_calls = choice["message"].get("tool_calls") or []
@@ -1439,6 +1481,8 @@ class StreamCortex:
                     label="context-retry",
                     messages=messages,
                     max_tokens=self.MAX_REPLY_TOKENS,
+                    temperature=metabolic.temperature,
+                    top_p=metabolic.top_p,
                 )
                 text = (retry["choices"][0]["message"].get("content") or "").strip()
             except Exception as e:
