@@ -117,7 +117,7 @@ class ActionGate:
 - [x] `animat/cortex.py` 重写为 `StreamCortex`（已完成：原 `cortex.py` 已删除，意识流由 `animat/stream_cortex.py` 实现）
 - [x] `animat/thought.py` — Thought 和 ActionGate
 - [x] 本地 LLM backend 配置（`animat/llm_backend.py` 同时支持 llama.cpp GGUF 与 OpenAI 兼容后端，按 `ANIMAT_LLM_BACKEND` 选择）
-- [ ] 测试：思维流在无外部输入时仍持续产生
+- [x] 测试：思维流在无外部输入时仍持续产生（`tests/scenarios/test_spontaneous_behavior.py::test_consciousness_stream_keeps_producing_thoughts_without_external_input`）
 
 ---
 

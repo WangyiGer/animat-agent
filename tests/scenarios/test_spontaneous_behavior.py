@@ -1,8 +1,14 @@
 """场景级回归：自发思维的触发、检索词和表达分类。"""
+import asyncio
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+import pytest
+
 from animat.attention_modulator import BodyState
 from animat.embeddings import HashEmbedder
 from animat.stream_cortex import StreamCortex
-from animat.thought import UtteranceType, classify_utterance
+from animat.thought import Thought, ThoughtJournal, UtteranceType, classify_utterance
 from animat.vector_memory import VectorMemoryStore
 
 
@@ -86,3 +92,42 @@ def test_low_battery_spontaneous_query_recalls_the_matching_experience():
         assert "充电" in results[0]["text"]
     finally:
         store.close()
+
+
+@pytest.mark.asyncio
+async def test_consciousness_stream_keeps_producing_thoughts_without_external_input():
+    """Phase 1 验收：没有外部语言输入时，意识流仍一轮接一轮地产生自发思维。"""
+    cortex = object.__new__(StreamCortex)
+    cortex._external_text_lock = asyncio.Lock()
+    cortex._pending_external_text = None
+    cortex._external_event = asyncio.Event()
+    cortex._pending_external_at = 0.0
+    cortex._spontaneous_pause_until = 0.0
+    cortex._body_context = "各项指标正常，心情平静。"
+    cortex._space_text = ""
+    cortex.presence = SimpleNamespace(prompt_text=lambda: "")
+    cortex._last_alive_at = 0.0
+    cortex._drive_level = 0.1
+    cortex._current_emotion = "SEEKING"
+    cortex.journal = ThoughtJournal()
+    cortex._thought_count = 0
+    cortex._said_this_round = False
+
+    prompts: list[str] = []
+
+    async def fake_spontaneous(system_prompt: str) -> Thought:
+        prompts.append(system_prompt)
+        return Thought(text=f"第 {len(prompts)} 个念头", trigger="spontaneous")
+
+    cortex._think_spontaneous = fake_spontaneous
+    cortex._broadcast_thought = AsyncMock()
+
+    intervals = [await cortex._think_cycle() for _ in range(3)]
+
+    assert len(prompts) == 3, "无外部输入时每轮都该走自发思维"
+    assert cortex._pending_external_text is None
+    assert cortex._thought_count == 3
+    assert [t.text for t in cortex.journal.recent(3)] == [
+        "第 1 个念头", "第 2 个念头", "第 3 个念头",
+    ]
+    assert all(0 < wait < 120 for wait in intervals)
