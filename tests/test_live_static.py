@@ -31,6 +31,7 @@ async def test_index_static_assets_are_served(live_app):
     index = (LIVE_DIR / "index.html").read_text(encoding="utf-8")
     linked = sorted(set(re.findall(r'(?:href|src)="/static/([^"?]+)', index)))
     assert "neural-panel.css" in linked, "index.html 应当引用神经基质样式"
+    assert "polish.css" in linked, "index.html 应当引用 LIVE 视觉精修层"
 
     async with test_utils.TestClient(test_utils.TestServer(live_app)) as client:
         for name in linked:
@@ -42,6 +43,11 @@ async def test_index_static_assets_are_served(live_app):
         resp = await client.get("/static/neural-panel.css")
         css = await resp.text()
         assert ".neural-view iframe" in css
+        assert "Cache-Control" in resp.headers
+
+        resp = await client.get("/static/polish.css")
+        polish = await resp.text()
+        assert ".stream-weather" in polish and "flex: 0 0 auto" in polish
         assert "Cache-Control" in resp.headers
 
 

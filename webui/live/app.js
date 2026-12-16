@@ -21,6 +21,8 @@
     streamNextText: $("streamNextText"),
     streamJump: $("streamJump"),
     streamMood: $("streamMood"),
+    streamMoodNote: $("streamMoodNote"),
+    streamWeather: document.querySelector(".stream-weather"),
     speechText: $("speechText"),
     speechBox: document.querySelector(".speech"),
     sayInput: $("sayInput"),
@@ -120,6 +122,18 @@
     DISGUST: ["厌恶", "rage"],
     ANGER: ["愤怒", "rage"],
   };
+
+  // 天气卡里的一句“体感注脚”，让情绪词不只是干巴巴一个标签
+  const MOOD_NOTES = {
+    seeking: "好奇心在牵引，想靠近新东西",
+    rage: "边界被触碰，防御回路升高",
+    fear: "威胁评估拉响，注意力收窄",
+    care: "想靠近、想照顾眼前的人",
+    panic: "归属感发紧，渴望被回应",
+    play: "能量轻快，愿意探索和玩",
+  };
+  const CALM_NOTE = "呼吸平稳，感知向外打开";
+  const CALM_MOOD = "calm";
 
   let ws = null;
   let reconnectTimer = null;
@@ -224,11 +238,18 @@
 
   function setMood(name) {
     const mood = MOODS[name] || null;
+    const key = mood ? mood[1] : "";
     els.emotionBadge.textContent = mood ? mood[0] : "平静";
-    els.emotionBadge.dataset.mood = mood ? mood[1] : "";
+    els.emotionBadge.dataset.mood = key;
     if (els.streamMood) {
       els.streamMood.textContent = mood ? mood[0] : "平静";
-      els.streamMood.dataset.mood = mood ? mood[1] : "";
+      els.streamMood.dataset.mood = key;
+    }
+    if (els.streamWeather) {
+      els.streamWeather.dataset.mood = key || CALM_MOOD;
+    }
+    if (els.streamMoodNote) {
+      els.streamMoodNote.textContent = (key && MOOD_NOTES[key]) || CALM_NOTE;
     }
   }
 

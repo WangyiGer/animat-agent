@@ -5,8 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>ANIMAT · 活着</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='28' fill='%23070b12' stroke='%234ff0c8' stroke-width='3'/%3E%3Ccircle cx='24' cy='28' r='4' fill='%234ff0c8'/%3E%3Ccircle cx='40' cy='28' r='4' fill='%234ff0c8'/%3E%3C/svg%3E" />
-<link rel="stylesheet" href="/static/style.css?v=20261213t" />
-<link rel="stylesheet" href="/static/neural-panel.css?v=20261214a" />
+<link rel="stylesheet" href="/static/style.css?v=20261216b" />
+<link rel="stylesheet" href="/static/neural-panel.css?v=20261216b" />
+<link rel="stylesheet" href="/static/polish.css?v=20261216b" />
 </head>
 <body data-avatar="ready">
 <div class="app">
@@ -36,7 +37,13 @@
 
       <div class="neural-view" id="neuralView">
         <iframe id="neuralFrame" src="/static/assets/neural.html?v=20261214a&amp;embed=1" title="神经基质 · 实时网络重建" loading="eager" allow="fullscreen"></iframe>
-        <div class="neural-view-label"><i></i>3D RECONSTRUCTION · DRAG TO ROTATE</div>
+        <div class="neural-view-label"><i></i><span>3D RECONSTRUCTION</span><em>拖拽旋转 · 滚轮缩放</em></div>
+        <div class="neural-view-meta" aria-hidden="true"><span id="neuralRenderMode">ELECTRICAL / SPIKE</span><i></i><span id="neuralSourceMode">LIVE · REDIS</span></div>
+        <div class="neural-loading" id="neuralLoading" role="status" aria-live="polite" tabindex="-1">
+          <span class="neural-loading-ring" aria-hidden="true"></span>
+          <b>正在接入神经信号…</b>
+          <small id="neuralLoadingHint">建立 3D 重建视图</small>
+        </div>
       </div>
 
       <div class="neural-foot">
@@ -98,10 +105,14 @@
 
     <section class="stream">
       <div class="panel-title">意识流 <span id="thoughtCount" class="hint">0</span></div>
-      <div class="stream-weather">
+      <div class="stream-weather" id="streamWeather" data-mood="calm">
         <div class="weather-copy">
           <span>此刻的内在天气</span>
-          <b id="streamMood">平静</b>
+          <div class="weather-main">
+            <b id="streamMood">平静</b>
+            <i class="weather-divider" aria-hidden="true"></i>
+            <em id="streamMoodNote">呼吸平稳，感知向外打开</em>
+          </div>
         </div>
         <div class="weather-orb" aria-hidden="true"><i></i></div>
       </div>
@@ -226,7 +237,7 @@
   </div>
 </div>
 
-<script src="/static/app.js?v=20261213t"></script>
+<script src="/static/app.js?v=20261216b"></script>
 <script>
 (() => {
   const overlay = document.getElementById('mechOverlay');
@@ -281,6 +292,9 @@
 (() => {
   const frame = document.getElementById('neuralFrame');
   if (!frame) return;
+  const view = document.getElementById('neuralView');
+  const loading = document.getElementById('neuralLoading');
+  const loadingHint = document.getElementById('neuralLoadingHint');
   const embedCSS = `
     html.nlb-embed, html.nlb-embed body { overflow: hidden !important; background: #03070c !important; }
     html.nlb-embed body { display: block !important; }
@@ -289,13 +303,9 @@
     html.nlb-embed .header, html.nlb-embed .panel, html.nlb-embed .timeline, html.nlb-embed .scanlines { display: none !important; }
     html.nlb-embed .layout { display: block !important; height: 100% !important; min-height: 0 !important; }
     html.nlb-embed .stage { width: 100% !important; height: 100% !important; min-height: 0 !important; border: 0 !important; border-radius: 0 !important; }
-    html.nlb-embed .stage-chrome { opacity: .78 !important; }
-    html.nlb-embed .stage-chrome .corner, html.nlb-embed .stage-chrome .reticle { display: none !important; }
-    html.nlb-embed .stage-chrome .chrome-tl, html.nlb-embed .stage-chrome .chrome-tr { display: none !important; }
-    html.nlb-embed .stage-chrome .chrome-tl { left: 14px !important; top: 12px !important; }
-    html.nlb-embed .stage-chrome .chrome-tr { right: 14px !important; top: 12px !important; }
-    html.nlb-embed .stage-chrome .stage-caption { left: 14px !important; bottom: 12px !important; }
-    html.nlb-embed .stage-chrome .chrome-br { right: 14px !important; bottom: 12px !important; }
+    html.nlb-embed .stage::before { opacity: .6 !important; }
+    html.nlb-embed .stage::after { box-shadow: inset 0 0 110px 26px rgba(0, 0, 0, .5) !important; }
+    html.nlb-embed .stage-chrome { display: none !important; }
   `;
 
   function embedNeural() {
@@ -311,17 +321,14 @@
     } catch (_) {}
   }
 
-  frame.addEventListener('load', () => {
-    embedNeural();
-    setTimeout(embedNeural, 900);
-  });
-
   const out = {
     neurons: document.getElementById('neuroNeurons'),
     synapses: document.getElementById('neuroSynapses'),
     rate: document.getElementById('neuroRate'),
     phase: document.getElementById('neuralPhase'),
-    link: document.getElementById('neuroLink')
+    link: document.getElementById('neuroLink'),
+    render: document.getElementById('neuralRenderMode'),
+    source: document.getElementById('neuralSourceMode')
   };
 
   function syncStats() {
@@ -336,6 +343,8 @@
       if (out.synapses && read('statSynapses')) out.synapses.textContent = read('statSynapses');
       if (out.rate && read('statRate')) out.rate.textContent = read('statRate');
       if (out.phase && read('statePhase')) out.phase.textContent = read('statePhase');
+      if (out.render && read('renderMode')) out.render.textContent = read('renderMode');
+      if (out.source && read('sourceMode')) out.source.textContent = read('sourceMode');
       if (out.link && read('linkState')) {
         const link = read('linkState');
         out.link.textContent = link;
@@ -344,8 +353,108 @@
     } catch (_) {}
   }
 
+  /* 首屏兜底：3D 视图偶尔首次加载拿不到 WebGL 画布，自动重载一次并显示加载态，
+     用户也可以点击加载层手动重试。 */
+  let neuralReady = false;
+  let neuralAutoRetried = false;
+  let slowTimer = 0;
+
+  function armSlowHint() {
+    clearTimeout(slowTimer);
+    slowTimer = setTimeout(() => {
+      if (neuralReady) return;
+      if (view) view.classList.add('is-slow');
+      if (loading) loading.tabIndex = 0;
+      if (loadingHint) loadingHint.textContent = '加载时间有点长，点击这里重试';
+    }, 9000);
+  }
+
+  function reloadNeural(manual = false) {
+    if (!manual && neuralAutoRetried) return;
+    if (!manual) neuralAutoRetried = true;
+    delete frame.dataset.loadedAt;
+    if (view) view.classList.remove('is-ready', 'is-slow');
+    if (loading) loading.tabIndex = -1;
+    if (loadingHint) loadingHint.textContent = '正在重新接入神经信号…';
+    const url = new URL(frame.getAttribute('src') || frame.src, location.href);
+    url.searchParams.set('r', String(Date.now()));
+    frame.src = url.toString();
+    armSlowHint();
+  }
+
+  function neuralCanvas() {
+    try {
+      const doc = frame.contentDocument;
+      if (!doc || !doc.getElementById('scene')) return null;
+      const canvas = doc.querySelector('#scene canvas');
+      if (!canvas || canvas.width < 4 || canvas.height < 4) return null;
+      return canvas;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function markNeuralReady() {
+    if (neuralReady) return;
+    neuralReady = true;
+    clearTimeout(slowTimer);
+    if (view) {
+      view.classList.add('is-ready');
+      view.classList.remove('is-slow');
+    }
+    if (loading) {
+      loading.setAttribute('aria-hidden', 'true');
+      loading.tabIndex = -1;
+    }
+    embedNeural();
+    syncStats();
+  }
+
+  function pollNeural() {
+    if (neuralReady) return;
+    if (neuralCanvas()) {
+      markNeuralReady();
+      return;
+    }
+    if (frame.dataset.loadedAt && !neuralAutoRetried) {
+      const age = performance.now() - Number(frame.dataset.loadedAt);
+      if (age > 2600) reloadNeural();
+    }
+  }
+
+  function handleFrameLoad() {
+    frame.dataset.loadedAt = String(performance.now());
+    if (view) view.classList.remove('is-slow');
+    if (loading) loading.tabIndex = -1;
+    if (!neuralReady && loadingHint) loadingHint.textContent = '建立 3D 重建视图';
+    embedNeural();
+    setTimeout(embedNeural, 900);
+    setTimeout(pollNeural, 300);
+  }
+
+  frame.addEventListener('load', handleFrameLoad);
+
+  if (loading) {
+    loading.addEventListener('click', () => {
+      if (!neuralReady) reloadNeural(true);
+    });
+    loading.addEventListener('keydown', (e) => {
+      if (neuralReady || (e.key !== 'Enter' && e.key !== ' ')) return;
+      e.preventDefault();
+      reloadNeural(true);
+    });
+  }
+
   embedNeural();
+  armSlowHint();
+  /* 命中缓存时 iframe 可能在脚本运行前就 load 完了，这里主动补一次。 */
+  try {
+    if (frame.contentDocument && frame.contentDocument.readyState === 'complete' && !frame.dataset.loadedAt) {
+      handleFrameLoad();
+    }
+  } catch (_) {}
   setInterval(syncStats, 1200);
+  setInterval(pollNeural, 400);
   setInterval(embedNeural, 2500);
 })();
 </script>
