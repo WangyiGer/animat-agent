@@ -32,6 +32,8 @@ async def test_index_static_assets_are_served(live_app):
     linked = sorted(set(re.findall(r'(?:href|src)="/static/([^"?]+)', index)))
     assert "neural-panel.css" in linked, "index.html 应当引用神经基质样式"
     assert "polish.css" in linked, "index.html 应当引用 LIVE 视觉精修层"
+    assert "dialogueThread" in index and "当前对话" in index, "右栏应当只展示当前对话"
+    assert 'id="streamWeather"' not in index, "右栏不再展示天气卡"
 
     async with test_utils.TestClient(test_utils.TestServer(live_app)) as client:
         for name in linked:
@@ -48,6 +50,7 @@ async def test_index_static_assets_are_served(live_app):
         resp = await client.get("/static/polish.css")
         polish = await resp.text()
         assert ".stream-weather" in polish and "flex: 0 0 auto" in polish
+        assert ".dialogue-thread" in polish and ".turn-user" in polish, "当前对话布局样式应当存在"
         assert "Cache-Control" in resp.headers
 
 

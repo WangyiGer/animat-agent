@@ -17,6 +17,14 @@
     vitalsToggle: $("vitalsToggle"),
     thoughts: $("thoughts"),
     thoughtCount: $("thoughtCount"),
+    dialogueThread: $("dialogueThread"),
+    dialogueEmpty: $("dialogueEmpty"),
+    dialogueStatus: $("dialogueStatus"),
+    userTurn: $("userTurn"),
+    userTurnTime: $("userTurnTime"),
+    userTurnText: $("userTurnText"),
+    herTurn: $("herTurn"),
+    herTurnTime: $("herTurnTime"),
     streamNext: $("streamNext"),
     streamNextText: $("streamNextText"),
     streamJump: $("streamJump"),
@@ -85,6 +93,13 @@
     lastUserAt: 0,
     lastUserText: "",
   });
+
+  // 右栏「当前对话」：只保留此刻这一轮，不展示历史意识流。
+  const dialogueState = {
+    user: null,   // { text, ts(秒) }
+    her: null,    // { text, ts(秒) }
+    waiting: false,
+  };
 
   let telemetryFrozen = false;
   // 断线重连/刷新时服务端会补一段历史，用时间戳+文本去重，避免同一条念头画两遍
@@ -251,6 +266,97 @@
     if (els.streamMoodNote) {
       els.streamMoodNote.textContent = (key && MOOD_NOTES[key]) || CALM_NOTE;
     }
+  }
+
+  /* ── 当前对话（右栏只显示这一轮） ── */
+  function dialogueTs(value) {
+    const n = Number(value);
+    if (!Number.isFinite(n) || n <= 0) return Date.now() / 1000;
+    return n > 1e12 ? n / 1000 : n;
+  }
+
+  function dialogueClock(ts) {
+    const ms = Number(ts) * 1000;
+    if (!Number.isFinite(ms) || ms <= 0) return "此刻";
+    const d = new Date(ms);
+    if (Number.isNaN(d.getTime())) return "此刻";
+    const now = new Date();
+    const hm = d.toLocaleTimeString("zh-CN", { hour12: false, hour: "2-digit", minute: "2-digit" });
+    if (d.toDateString() === now.toDateString()) return hm;
+    return `${d.getMonth() + 1}/${d.getDate()} ${hm}`;
+  }
+
+  function renderDialogue() {
+    if (!els.dialogueThread) return;
+    const user = dialogueState.user ? cleanText(dialogueState.user.text) : "";
+    const her = dialogueState.her ? cleanText(dialogueState.her.text) : "";
+    const waiting = Boolean(dialogueState.waiting && user);
+
+    if (els.dialogueEmpty) els.dialogueEmpty.hidden = Boolean(user || her || waiting);
+
+    if (els.userTurn) {
+      els.userTurn.hidden = !user;
+      if (user) {
+        if (els.userTurnText) els.userTurnText.textContent = user;
+        if (els.userTurnTime) {
+          els.userTurnTime.textContent = dialogueState.user.ts ? dialogueClock(dialogueState.user.ts) : "";
+        }
+      }
+    }
+
+    if (els.herTurn) {
+      els.herTurn.hidden = !(her || waiting);
+      els.herTurn.dataset.state = waiting ? "waiting" : "ready";
+      if (waiting) {
+        if (els.speechText) els.speechText.textContent = "她在想你说的话…";
+        if (els.herTurnTime) els.herTurnTime.textContent = "正在想";
+      } else if (her) {
+        if (els.speechText) els.speechText.textContent = her;
+        if (els.herTurnTime) {
+          els.herTurnTime.textContent = dialogueState.her.ts ? dialogueClock(dialogueState.her.ts) : "此刻";
+        }
+      } else {
+        if (els.speechText) els.speechText.textContent = "还没开口。";
+        if (els.herTurnTime) els.herTurnTime.textContent = "此刻";
+      }
+    }
+
+    if (els.dialogueStatus) {
+      els.dialogueStatus.textContent = waiting ? "等她回应" : "此刻";
+      els.dialogueStatus.dataset.tone = waiting ? "waiting" : "idle";
+    }
+    if (els.dialogueThread) els.dialogueThread.scrollTop = 0;
+  }
+
+  function setDialogueUser(text, ts) {
+    const body = cleanText(text);
+    if (!body) return;
+    dialogueState.user = { text: body, ts: dialogueTs(ts) };
+    // 新的一轮开始：上一句她的话先收起，换成“正在想”
+    dialogueState.her = null;
+    dialogueState.waiting = true;
+    renderDialogue();
+  }
+
+  function cancelDialogueUser(text) {
+    if (!dialogueState.user) return;
+    if (text && dialogueState.user.text !== cleanText(text)) return;
+    dialogueState.user = null;
+    dialogueState.waiting = false;
+    renderDialogue();
+  }
+
+  function setDialogueHer(text, ts, opts = {}) {
+    const body = cleanText(text);
+    if (!body) return;
+    const when = dialogueTs(ts);
+    // 很久以前的那句“你”和一次主动自言自语不是同一轮，不硬拼在一起
+    if (opts.response === false && dialogueState.user && when - dialogueState.user.ts > 150) {
+      dialogueState.user = null;
+    }
+    dialogueState.her = { text: body, ts: when };
+    dialogueState.waiting = false;
+    renderDialogue();
   }
 
   function setConn(state) {
@@ -1417,7 +1523,7 @@
     }
     els.thoughts.appendChild(item);
     thoughtCount += 1;
-    els.thoughtCount.textContent = String(thoughtCount);
+    if (els.thoughtCount) els.thoughtCount.textContent = String(thoughtCount);
 
     while (els.thoughts.children.length > 80) {
       els.thoughts.firstElementChild.remove();
@@ -1433,7 +1539,7 @@
     return item;
   }
 
-  function onThought(d) {
+  function onThought(d, snapshot = false) {
     const key = `t|${d.timestamp || 0}|${String(d.text || "").slice(0, 80)}`;
     if (seenTimeline.has(key)) return;
     rememberTimeline(key);
@@ -1462,6 +1568,10 @@
       mood: String(d.emotion || "").toUpperCase(),
       time: d.timestamp,
     });
+    // 回应型念头先到的时候，右栏就能看到她的回答；随后 speech 事件负责朗读与高亮
+    if (d.utterance_type === "response" && body && !snapshot) {
+      setDialogueHer(body, stamp, { response: true });
+    }
   }
 
   /* ── 语音输出：本地 Edge TTS，失败回退浏览器 ── */
@@ -1795,25 +1905,6 @@
     liveState.lastSpeechAt = performance.now();
     const text = cleanText(p.text);
     if (!text) return;
-    const wasAtBottom = isNearBottom();
-    // 这句话如果已经在意识流里，就只标在卡片上，不再在下面重复一遍
-    const recent = [...els.thoughts.querySelectorAll(".thought")].slice(-8);
-    const spokenCard = recent.find(
-      (el) => (el.querySelector(".text")?.textContent?.trim() || "") === text
-    );
-    if (spokenCard) {
-      spokenCard.classList.add("spoken");
-      const cardRect = spokenCard.getBoundingClientRect();
-      const streamRect = els.thoughts.getBoundingClientRect();
-      const cardVisible = cardRect.bottom > streamRect.top && cardRect.top < streamRect.bottom;
-      if (els.speechBox) els.speechBox.hidden = cardVisible || wasAtBottom;
-    } else {
-      els.speechText.textContent = text;
-      if (els.speechBox) els.speechBox.hidden = false;
-    }
-    // “最近一句”展开/收起会改变意识流的高度，贴底时要把视野补回底部
-    if (wasAtBottom) requestAnimationFrame(() => scrollToLatest());
-    if (snapshot) return;
     const isMutter = p.mode === "mutter";
     const baseVol = num(p.volume, 0.8);
     // 对话回复至少给到 0.7：焦虑/低落情绪会把音量压到 0.5，听起来像没电
@@ -1827,6 +1918,9 @@
       ? speechType === "response"
       : Boolean(lastThought && lastThought.utterance_type === "response") &&
         performance.now() - num(liveState.lastThoughtAt) < 15000;
+    // 右栏只保留当前这一轮：她说的话直接替换上一句
+    setDialogueHer(text, Date.now() / 1000, { response: snapshot ? true : isResponse });
+    if (snapshot) return;
     const speakText = speechExcerpt(text, isMutter ? 80 : 115);
     speak(speakText, speed, volume, false, isResponse);
     if (isResponse && !ttsEnabled) maybeContinueListening(1200);
@@ -2204,6 +2298,7 @@
     pending.item.classList.add("failed");
     const tag = pending.item.querySelector(".meta .tag");
     if (tag) tag.textContent = "未送达";
+    cancelDialogueUser(pending.text);
     // 没送到就把原话放回输入框，别让人重打一遍
     if (!els.sayInput.value.trim()) {
       els.sayInput.value = pending.text;
@@ -2215,18 +2310,14 @@
   // 说完话到回应之间，给她一个"正在想"的过渡，别让页面看起来没反应
   let nextHintTimer = 0;
   function markWaiting() {
-    if (!els.streamNext || !els.streamNextText) return;
     clearTimeout(nextHintTimer);
-    els.streamNext.classList.add("thinking");
-    els.streamNextText.textContent = "她在想你说的话…";
-    nextHintTimer = setTimeout(resetNextHint, 22000);
+    if (!dialogueState.user) return;
+    dialogueState.waiting = true;
+    renderDialogue();
   }
 
   function resetNextHint() {
     clearTimeout(nextHintTimer);
-    if (!els.streamNext || !els.streamNextText) return;
-    els.streamNext.classList.remove("thinking");
-    els.streamNextText.textContent = "下一个念头正在形成";
   }
 
   function sendSay(text, viaVoice = false) {
@@ -2242,6 +2333,7 @@
     els.sayInput.value = "";
     // 只有这轮是语音说的，才在回复后自动续听；打字不偷偷开麦
     awaitVoiceReply = Boolean(continuousMode && viaVoice);
+    setDialogueUser(body, Date.now() / 1000);
     const item = pushThought({ tag: "发送中", text: body, cls: "user pending", time: Date.now() });
     if (item) {
       const pending = { text: body, item, at: performance.now(), timer: 0 };
@@ -2279,18 +2371,27 @@
         onEmotion(d);
         break;
       case "timeline_history": {
-        // 刷新/重连：把最近几条念头和你说过的话补回来，页面不至于空荡荡
+        // 刷新/重连：从历史里恢复「当前这一轮」（最近一条你说的话 + 她的回应），
+        // 但右栏不展示历史长列表。
         const items = Array.isArray(d) ? d : d.items || [];
+        const historyThoughts = [];
+        let historyUser = null;
         for (const item of items) {
           const body = item?.data || {};
           if (item?.kind === "user") {
+            const tText = cleanText(body.text);
+            const tTs = dialogueTs(item.ts);
+            if (tText && (!historyUser || tTs >= historyUser.ts)) {
+              historyUser = { text: tText, ts: tTs };
+            }
             const key = `u|${item.ts || 0}|${String(body.text || "").slice(0, 80)}`;
             if (seenTimeline.has(key)) continue;
             rememberTimeline(key);
             liveState.lastUserText = body.text || "";
             pushThought({ tag: "你", text: body.text, cls: "user", time: item.ts });
           } else if (item?.kind === "thought") {
-            onThought(body);
+            onThought(body, true);
+            historyThoughts.push({ data: body, ts: dialogueTs(item.ts) });
           } else if (item?.kind === "pc_result") {
             // 电脑操作也是发生过的事，刷新后要留在意识流里
             const ok = Boolean(body.ok);
@@ -2303,6 +2404,33 @@
             });
           }
         }
+        if (historyThoughts.length || historyUser) {
+          const usable = historyThoughts
+            .map((x) => ({ ...x, text: cleanText(x.data.text), response: x.data.utterance_type === "response" }))
+            .filter((x) => x.text)
+            .sort((a, b) => a.ts - b.ts);
+          const latestAny = usable[usable.length - 1] || null;
+          const latestResponse = [...usable].reverse().find((x) => x.response) || null;
+          const nowSec = Date.now() / 1000;
+          if (historyUser) {
+            dialogueState.user = historyUser;
+            if (latestResponse && latestResponse.ts >= historyUser.ts) {
+              dialogueState.her = { text: latestResponse.text, ts: latestResponse.ts };
+              dialogueState.waiting = false;
+            } else if (nowSec - historyUser.ts < 45) {
+              dialogueState.her = null;
+              dialogueState.waiting = true;
+            } else {
+              dialogueState.her = latestAny && latestAny.ts >= historyUser.ts ? { text: latestAny.text, ts: latestAny.ts } : null;
+              dialogueState.waiting = false;
+            }
+          } else if (!dialogueState.her && latestAny) {
+            // 还没有人跟她说话时，就显示她此刻最后一句
+            dialogueState.her = { text: latestAny.text, ts: latestAny.ts };
+            dialogueState.waiting = false;
+          }
+        }
+        renderDialogue();
         scrollToLatest();
         break;
       }
@@ -2313,6 +2441,7 @@
         rememberTimeline(key);
         liveState.lastUserAt = performance.now();
         liveState.lastUserText = text;
+        setDialogueUser(text, msg.ts);
         // 这句话已经乐观地画在时间线上了，回声只负责把“发送中”改成“你”
         if (!settlePendingUser(text)) {
           pushThought({ tag: "你", text, cls: "user", time: msg.ts });

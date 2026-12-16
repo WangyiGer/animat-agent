@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>ANIMAT · 活着</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='28' fill='%23070b12' stroke='%234ff0c8' stroke-width='3'/%3E%3Ccircle cx='24' cy='28' r='4' fill='%234ff0c8'/%3E%3Ccircle cx='40' cy='28' r='4' fill='%234ff0c8'/%3E%3C/svg%3E" />
-<link rel="stylesheet" href="/static/style.css?v=20261216b" />
-<link rel="stylesheet" href="/static/neural-panel.css?v=20261216b" />
-<link rel="stylesheet" href="/static/polish.css?v=20261216b" />
+<link rel="stylesheet" href="/static/style.css?v=20261216c" />
+<link rel="stylesheet" href="/static/neural-panel.css?v=20261216c" />
+<link rel="stylesheet" href="/static/polish.css?v=20261216c" />
 </head>
 <body data-avatar="ready">
 <div class="app">
@@ -103,33 +103,27 @@
       </div>
     </section>
 
-    <section class="stream">
-      <div class="panel-title">意识流 <span id="thoughtCount" class="hint">0</span></div>
-      <div class="stream-weather" id="streamWeather" data-mood="calm">
-        <div class="weather-copy">
-          <span>此刻的内在天气</span>
-          <div class="weather-main">
-            <b id="streamMood">平静</b>
-            <i class="weather-divider" aria-hidden="true"></i>
-            <em id="streamMoodNote">呼吸平稳，感知向外打开</em>
-          </div>
-        </div>
-        <div class="weather-orb" aria-hidden="true"><i></i></div>
-      </div>
-      <div id="thoughts" class="thoughts">
-        <div class="empty" role="status" aria-live="polite">
+    <section class="stream dialogue-panel" aria-label="当前对话">
+      <div class="panel-title">当前对话 <span class="hint" id="dialogueStatus" data-tone="idle">此刻</span></div>
+      <div class="dialogue-thread" id="dialogueThread">
+        <div class="empty dialogue-empty" id="dialogueEmpty" role="status" aria-live="polite">
           <span class="empty-pulse" aria-hidden="true"><i></i></span>
-          <b>她正在醒来</b>
-          <small>第一句话还在形成，稍等一下。</small>
+          <b>此刻还没有对话</b>
+          <small>说点什么，她会回应你。</small>
+        </div>
+        <div class="turn turn-user" id="userTurn" hidden>
+          <div class="turn-meta"><span class="turn-name">你</span><time id="userTurnTime"></time></div>
+          <div class="turn-bubble" id="userTurnText"></div>
+        </div>
+        <div class="turn turn-her speech" id="herTurn" hidden data-state="ready">
+          <div class="who"><i></i>她<em id="herTurnTime">此刻</em></div>
+          <div class="bubble" id="speechText" aria-live="polite">还没开口。</div>
         </div>
       </div>
-      <div class="stream-next" id="streamNext"><i></i><span id="streamNextText">下一个念头正在形成</span>
+      <div class="dialogue-foot">只显示当前这一轮对话</div>
+      <div id="thoughts" class="thoughts" hidden></div>
+      <div class="stream-next" id="streamNext" hidden><i></i><span id="streamNextText"></span>
         <button id="streamJump" class="stream-jump" type="button" hidden>回到最新 <span aria-hidden="true">↓</span></button>
-      </div>
-
-      <div class="speech">
-        <div class="who"><i></i>她说<em>最近一句</em></div>
-        <div class="bubble" id="speechText" aria-live="polite">还没开口。</div>
       </div>
     </section>
   </main>
@@ -237,7 +231,7 @@
   </div>
 </div>
 
-<script src="/static/app.js?v=20261216b"></script>
+<script src="/static/app.js?v=20261216c"></script>
 <script>
 (() => {
   const overlay = document.getElementById('mechOverlay');
