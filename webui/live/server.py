@@ -1337,6 +1337,12 @@ async def stylesheet(_: web.Request) -> web.FileResponse:
     return web.FileResponse(ROOT / "style.css", headers={"Cache-Control": "no-cache"})
 
 
+async def neural_stylesheet(_: web.Request) -> web.FileResponse:
+    # 神经基质主视图的布局样式（webui/live/neural-panel.css）。
+    # 少了这条路由，页面拿到 404，iframe 与底部体征会退回默认文档流。
+    return web.FileResponse(ROOT / "neural-panel.css", headers={"Cache-Control": "no-cache"})
+
+
 async def asset(request: web.Request) -> web.FileResponse:
     """Serve avatar models and bundled JS from webui/live/assets."""
     base = (ROOT / "assets").resolve()
@@ -1367,7 +1373,11 @@ async def on_cleanup(app: web.Application) -> None:
     await asyncio.gather(*tasks, return_exceptions=True)
 
 
-def main() -> None:
+def build_app() -> web.Application:
+    """组装 LIVE 页的 aiohttp 应用（路由 + 生命周期钩子），不启动监听。
+
+    单独拆出来便于测试直接盘点路由（例如 /static/neural-panel.css）。
+    """
     app = web.Application(client_max_size=16 * 1024 * 1024)
     app.router.add_get("/", index)
     app.router.add_get("/ws", ws_handler)
@@ -1386,9 +1396,15 @@ def main() -> None:
     app.router.add_get("/api/tts", api_tts)
     app.router.add_get("/static/app.js", script)
     app.router.add_get("/static/style.css", stylesheet)
+    app.router.add_get("/static/neural-panel.css", neural_stylesheet)
     app.router.add_get("/static/assets/{path:.*}", asset)
     app.on_startup.append(on_startup)
     app.on_cleanup.append(on_cleanup)
+    return app
+
+
+def main() -> None:
+    app = build_app()
     log.info("live bridge on http://%s:%s", HOST, PORT)
     web.run_app(app, host=HOST, port=PORT, access_log=None)
 
