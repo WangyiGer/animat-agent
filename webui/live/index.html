@@ -8,13 +8,17 @@
 <link rel="stylesheet" href="/static/style.css?v=20261216c" />
 <link rel="stylesheet" href="/static/neural-panel.css?v=20261216c" />
 <link rel="stylesheet" href="/static/polish.css?v=20261216c" />
+<link rel="stylesheet" href="/static/redesign.css?v=20261220a" />
 </head>
-<body data-avatar="ready">
+<body data-avatar="ready" data-mood="calm">
 <div class="app">
   <header class="topbar">
-    <div class="brand">ANIMAT<span>LIVE</span></div>
+    <div class="brand">ANIMAT<span>LIVE</span><small>数字生命 · 此刻正在发生</small></div>
     <div class="topbar-right">
-      <button id="mechBtn" class="mech-btn" type="button"><i></i>机制流转</button>
+      <button id="mechBtn" class="mech-btn" type="button" title="查看她的自我意识与数字激素如何流转">
+        <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false"><path d="M12 3.5a3 3 0 0 0-3 3v.4a3 3 0 0 0-1.8 5.3A3 3 0 0 0 10 17.6V18a3 3 0 0 0 6 0v-.4a3 3 0 0 0 1.8-5.4A3 3 0 0 0 15 6.9v-.4a3 3 0 0 0-3-3Z" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M12 6.5v11M9 9.5h6M9 14.5h6" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+        <span>内在机制</span>
+      </button>
       <span id="pcBusy" class="pc-busy" hidden><i></i><span id="pcBusyText">正在操作…</span><button id="pcStop" class="pc-stop" type="button" hidden title="停下正在跑的任务">停下</button></span>
       <div class="conn"><i id="dot"></i><span id="connText">连接中…</span></div>
     </div>
@@ -24,24 +28,27 @@
     <section class="stage">
       <div class="neural-head">
         <div class="neural-title">
-          <b>神经基质</b>
-          <em>NEURAL SUBSTRATE</em>
-          <span class="neural-link"><i></i><span id="neuroLink">LIVE</span></span>
+          <span class="eyebrow">ANIMAT · LIVE MIND</span>
+          <div class="neural-title-row">
+            <b>她的意识现场</b>
+            <span class="neural-link"><i></i><span id="neuroLink">实时</span></span>
+          </div>
+          <em>神经网络实时重建 · 每一下放电都在发生</em>
         </div>
         <div class="neural-counts">
-          <span><em>NEURONS</em><b id="neuroNeurons">1,094</b></span>
-          <span><em>SYNAPSES</em><b id="neuroSynapses">3,208</b></span>
-          <span><em>RATE</em><b id="neuroRate">--</b><small>Hz</small></span>
+          <span class="stat"><em>神经元</em><b id="neuroNeurons">1,094</b><small>NEURONS</small></span>
+          <span class="stat"><em>突触连接</em><b id="neuroSynapses">3,208</b><small>SYNAPSES</small></span>
+          <span class="stat"><em>放电频率</em><b id="neuroRate">--</b><small>HZ</small></span>
         </div>
       </div>
 
       <div class="neural-view" id="neuralView">
         <iframe id="neuralFrame" src="/static/assets/neural.html?v=20261214a&amp;embed=1" title="神经基质 · 实时网络重建" loading="eager" allow="fullscreen"></iframe>
-        <div class="neural-view-label"><i></i><span>3D RECONSTRUCTION</span><em>拖拽旋转 · 滚轮缩放</em></div>
-        <div class="neural-view-meta" aria-hidden="true"><span id="neuralRenderMode">ELECTRICAL / SPIKE</span><i></i><span id="neuralSourceMode">LIVE · REDIS</span></div>
+        <div class="neural-view-label"><i></i><span>实时 3D 脑网络</span><em>拖拽旋转 · 滚轮缩放</em></div>
+        <div class="neural-view-meta" aria-hidden="true"><span id="neuralRenderMode">电信号传导</span><i></i><span id="neuralSourceMode">实时同步</span></div>
         <div class="neural-loading" id="neuralLoading" role="status" aria-live="polite" tabindex="-1">
           <span class="neural-loading-ring" aria-hidden="true"></span>
-          <b>正在接入神经信号…</b>
+          <b>正在唤醒她的神经世界…</b>
           <small id="neuralLoadingHint">建立 3D 重建视图</small>
         </div>
       </div>
@@ -49,8 +56,10 @@
       <div class="neural-foot">
         <div class="neural-phase">
           <span class="live-dot" aria-hidden="true"></span>
-          <b id="neuralPhase">等待神经信号…</b>
-          <em>当前回路</em>
+          <div class="phase-copy">
+            <em>此刻主导的神经回路</em>
+            <b id="neuralPhase">等待神经信号…</b>
+          </div>
         </div>
         <div class="neural-vitals">
           <div class="battery-ring" id="batteryRing" title="身体电量">
@@ -61,19 +70,18 @@
           </div>
           <div class="nv-item"><span>体温</span><b id="tempVal">--</b><em>°C</em></div>
           <div class="nv-item"><span>倾角</span><b id="tiltVal">--</b><em>°</em></div>
-          <div class="nv-item mode"><span>状态</span><b id="modeVal">待机</b></div>
+          <div class="nv-item mode"><span>身体</span><b id="modeVal">待机</b></div>
           <div class="neural-mood"><span class="emotion" id="emotionBadge">平静</span></div>
         </div>
       </div>
 
       <div class="vitals">
         <div class="panel-title">
-          <span>内在状态</span>
-          <span class="hint">实时生成</span>
-          <button class="vitals-toggle" id="vitalsToggle" type="button" aria-expanded="false" aria-controls="vitals">数据</button>
+          <div class="section-heading"><span class="section-index">01</span><span>此刻的她</span><em>状态切片</em></div>
+          <button class="vitals-toggle" id="vitalsToggle" type="button" aria-expanded="true" aria-controls="vitals">收起</button>
         </div>
         <p class="vitals-story" id="vitalsStory">正在感知内在状态…</p>
-        <div id="vitals" hidden></div>
+        <div id="vitals"></div>
         <div class="presence" id="presence" hidden>
           <span class="presence-tag"><i aria-hidden="true"></i>她注意到</span>
           <span id="presenceText">你正在用某个软件</span>
@@ -84,7 +92,7 @@
         </div>
         <div class="memory-themes" id="memoryThemes" hidden>
           <div class="memory-head">
-            <span class="memory-title">长期记忆</span>
+            <div class="section-heading"><span class="section-index">02</span><span class="memory-title">长期记忆</span><em>被她记住的事</em></div>
             <span class="memory-actions">
               <em id="memoryMeta" aria-live="polite">每 30 分钟整理一次</em>
               <button class="memory-refresh" id="memoryGlobalSearch" type="button" aria-label="搜索全部长期记忆">全库</button>
@@ -95,21 +103,31 @@
           </div>
           <div class="memory-list" id="memoryThemeList"></div>
           <div class="memory-dream" id="memoryDream" hidden aria-live="polite">
-            <span class="memory-dream-label">梦境回放</span>
-            <span class="memory-dream-meta" id="memoryDreamMeta"></span>
+            <div class="dream-head">
+              <span class="memory-dream-label"><i></i>梦境回放</span>
+              <span class="memory-dream-meta" id="memoryDreamMeta"></span>
+            </div>
             <p class="memory-dream-text" id="memoryDreamText"></p>
           </div>
         </div>
       </div>
     </section>
 
-    <section class="stream dialogue-panel" aria-label="当前对话">
-      <div class="panel-title">当前对话 <span class="hint" id="dialogueStatus" data-tone="idle">此刻</span></div>
+    <aside class="stream dialogue-panel" aria-label="当前对话">
+      <div class="panel-title">
+        <div class="section-heading"><span class="section-index">03</span><span>当前对话</span><em>只保留这一轮</em></div>
+        <span class="hint" id="dialogueStatus" data-tone="idle">此刻</span>
+      </div>
       <div class="dialogue-thread" id="dialogueThread">
         <div class="empty dialogue-empty" id="dialogueEmpty" role="status" aria-live="polite">
           <span class="empty-pulse" aria-hidden="true"><i></i></span>
-          <b>此刻还没有对话</b>
-          <small>说点什么，她会回应你。</small>
+          <b>此刻很安静</b>
+          <small>对她说点什么，这一轮对话会留在这里。</small>
+          <div class="dialogue-prompts">
+            <button type="button" data-prompt="你现在感觉怎么样？">你现在感觉怎么样？</button>
+            <button type="button" data-prompt="你记得哪些事？">你记得哪些事？</button>
+            <button type="button" data-prompt="陪我待一会儿吧">陪我待一会儿吧</button>
+          </div>
         </div>
         <div class="turn turn-user" id="userTurn" hidden>
           <div class="turn-meta"><span class="turn-name">你</span><time id="userTurnTime"></time></div>
@@ -120,12 +138,12 @@
           <div class="bubble" id="speechText" aria-live="polite">还没开口。</div>
         </div>
       </div>
-      <div class="dialogue-foot">只显示当前这一轮对话</div>
+      <div class="dialogue-foot">当前对话 · 旧思绪已收起</div>
       <div id="thoughts" class="thoughts" hidden></div>
       <div class="stream-next" id="streamNext" hidden><i></i><span id="streamNextText"></span>
         <button id="streamJump" class="stream-jump" type="button" hidden>回到最新 <span aria-hidden="true">↓</span></button>
       </div>
-    </section>
+    </aside>
   </main>
 
   <footer class="dock">
@@ -152,7 +170,7 @@
         <input type="checkbox" id="continuousToggle" />
         <span>连续对话</span>
       </label>
-      <input id="sayInput" autocomplete="off" placeholder="说点什么，或按麦克风…" />
+      <input id="sayInput" autocomplete="off" placeholder="对她说点什么…" />
       <button id="send" class="send" type="button">
         <span>发送</span>
         <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false">
@@ -325,6 +343,19 @@
     source: document.getElementById('neuralSourceMode')
   };
 
+  const RENDER_CN = {
+    'ELECTRICAL / SPIKE': '电信号传导',
+    'CHEMICAL / VOLUME': '化学调质',
+  };
+  const SOURCE_CN = {
+    'LIVE · REDIS': '实时同步',
+    'SIM · DEMO': '本地模拟',
+    'WS · WAIT': '等待连接',
+    'LAST · STALE': '上一帧数据',
+  };
+  const LINK_CN = { LIVE: '实时', SIM: '模拟', SYNC: '同步中', STALE: '延迟' };
+  let lastPhaseRaw = '';
+
   function syncStats() {
     try {
       const doc = frame.contentDocument;
@@ -336,12 +367,26 @@
       if (out.neurons && read('statNeurons')) out.neurons.textContent = read('statNeurons');
       if (out.synapses && read('statSynapses')) out.synapses.textContent = read('statSynapses');
       if (out.rate && read('statRate')) out.rate.textContent = read('statRate');
-      if (out.phase && read('statePhase')) out.phase.textContent = read('statePhase');
-      if (out.render && read('renderMode')) out.render.textContent = read('renderMode');
-      if (out.source && read('sourceMode')) out.source.textContent = read('sourceMode');
+      if (out.phase) {
+        const phase = read('statePhase');
+        if (phase && phase !== lastPhaseRaw) {
+          lastPhaseRaw = phase;
+          // 内层给出「焦虑 100%」这类文本，外层换成更像自然语言的回路描述
+          const m = phase.match(/^(\S+)\s*(\d+%)$/);
+          out.phase.textContent = m ? `${m[1]}回路 · ${m[2]}` : phase;
+        }
+      }
+      if (out.render) {
+        const r = read('renderMode');
+        if (r) out.render.textContent = RENDER_CN[r] || r;
+      }
+      if (out.source) {
+        const s = read('sourceMode');
+        if (s) out.source.textContent = SOURCE_CN[s] || s;
+      }
       if (out.link && read('linkState')) {
         const link = read('linkState');
-        out.link.textContent = link;
+        out.link.textContent = LINK_CN[link] || link;
         out.link.style.color = link === 'LIVE' ? '#8fe6cf' : '#f1c37d';
       }
     } catch (_) {}

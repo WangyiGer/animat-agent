@@ -32,6 +32,7 @@ async def test_index_static_assets_are_served(live_app):
     linked = sorted(set(re.findall(r'(?:href|src)="/static/([^"?]+)', index)))
     assert "neural-panel.css" in linked, "index.html 应当引用神经基质样式"
     assert "polish.css" in linked, "index.html 应当引用 LIVE 视觉精修层"
+    assert "redesign.css" in linked, "index.html 应当引用 LIVE 重塑视觉层"
     assert "dialogueThread" in index and "当前对话" in index, "右栏应当只展示当前对话"
     assert 'id="streamWeather"' not in index, "右栏不再展示天气卡"
 
@@ -52,6 +53,13 @@ async def test_index_static_assets_are_served(live_app):
         assert ".stream-weather" in polish and "flex: 0 0 auto" in polish
         assert ".dialogue-thread" in polish and ".turn-user" in polish, "当前对话布局样式应当存在"
         assert "Cache-Control" in resp.headers
+
+        resp = await client.get("/static/redesign.css")
+        redesign = await resp.text()
+        assert "Cache-Control" in resp.headers
+        assert ".dialogue-thread::after" in redesign, "当前对话应当有呼吸感背景装饰"
+        assert ".memory-dream-text" in redesign and ".memory-tools" in redesign
+        assert "body[data-mood" in redesign, "情绪色温联动样式应当存在"
 
 
 @pytest.mark.asyncio

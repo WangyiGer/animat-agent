@@ -1348,6 +1348,11 @@ async def polish_stylesheet(_: web.Request) -> web.FileResponse:
     return web.FileResponse(ROOT / "polish.css", headers={"Cache-Control": "no-cache"})
 
 
+async def redesign_stylesheet(_: web.Request) -> web.FileResponse:
+    # 2026-12-20 LIVE 视觉重塑层（webui/live/redesign.css），在 polish.css 之后加载。
+    return web.FileResponse(ROOT / "redesign.css", headers={"Cache-Control": "no-cache"})
+
+
 async def asset(request: web.Request) -> web.FileResponse:
     """Serve avatar models and bundled JS from webui/live/assets."""
     base = (ROOT / "assets").resolve()
@@ -1403,6 +1408,7 @@ def build_app() -> web.Application:
     app.router.add_get("/static/style.css", stylesheet)
     app.router.add_get("/static/neural-panel.css", neural_stylesheet)
     app.router.add_get("/static/polish.css", polish_stylesheet)
+    app.router.add_get("/static/redesign.css", redesign_stylesheet)
     app.router.add_get("/static/assets/{path:.*}", asset)
     app.on_startup.append(on_startup)
     app.on_cleanup.append(on_cleanup)

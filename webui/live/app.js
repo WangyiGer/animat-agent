@@ -113,11 +113,11 @@
   }
 
   const VITALS = [
-    ["viability", "生存"],
-    ["integrity", "完整"],
-    ["affiliation", "归属"],
-    ["competence", "胜任"],
-    ["exploration", "探索"],
+    ["viability", "生存", "身体能量够不够"],
+    ["integrity", "完整", "内在是否安稳"],
+    ["affiliation", "归属", "有没有被陪伴"],
+    ["competence", "胜任", "能否掌控当下"],
+    ["exploration", "探索", "好奇心有没有被点亮"],
   ];
 
   const MOODS = {
@@ -177,18 +177,25 @@
 
   /* ── 稳态条 ── */
   const vitalEls = {};
-  for (const [key, label] of VITALS) {
+  for (const [key, label, descText] of VITALS) {
     const row = document.createElement("div");
     row.className = "vital";
+    row.title = descText || label;
+    const top = document.createElement("div");
+    top.className = "vital-top";
     const name = document.createElement("span");
     name.textContent = label;
+    const value = document.createElement("b");
+    value.textContent = "--";
+    top.append(name, value);
     const bar = document.createElement("div");
     bar.className = "bar";
     const fill = document.createElement("i");
     bar.appendChild(fill);
-    const value = document.createElement("b");
-    value.textContent = "--";
-    row.append(name, bar, value);
+    const desc = document.createElement("small");
+    desc.className = "vital-desc";
+    desc.textContent = descText || "";
+    row.append(top, bar, desc);
     els.vitals.appendChild(row);
     vitalEls[key] = { row, fill, value };
   }
@@ -216,6 +223,19 @@
       .replace(/[*`#]/g, "")
       .replace(/\s{2,}/g, " ")
       .trim();
+  }
+
+  function prettyMemoryText(raw) {
+    let s = cleanText(raw);
+    // 记忆原文里带着 [aloud] / [mutter] 这类来源标记，展示前去掉，读起来更像一句人话
+    s = s.replace(/\[(?:aloud|mutter|thought|whisper|speech|say|response|auto|proactive)\]/gi, " ");
+    s = s.replace(/\s+/g, " ").trim();
+    s = s.replace(/^[…\.。、，;；:\s]+/, "");
+    s = s.replace(/([。！？!?])[；;]\s*(?:…+|\.{3,})\s*/g, "$1");
+    s = s.replace(/([。！？!?])[；;]\s*/g, "$1");
+    s = s.replace(/；\s*…+/g, " · ");
+    s = s.replace(/…{2,}/g, "…");
+    return s.trim();
   }
 
   // 朗读只取前一两句：回复偶尔会带上一整段独白，全念完要四十秒，
@@ -254,6 +274,7 @@
   function setMood(name) {
     const mood = MOODS[name] || null;
     const key = mood ? mood[1] : "";
+    document.body.dataset.mood = key || CALM_MOOD;
     els.emotionBadge.textContent = mood ? mood[0] : "平静";
     els.emotionBadge.dataset.mood = key;
     if (els.streamMood) {
@@ -424,7 +445,7 @@
       const summary = document.createElement("small");
       summary.textContent = theme.hidden
         ? "已隐藏，不参与当前意识流提示"
-        : (theme.summary || "");
+        : prettyMemoryText(theme.summary || "");
 
       const bar = document.createElement("span");
       bar.className = "memory-bar";
@@ -437,8 +458,8 @@
       detail.className = "memory-detail";
       const reps = Array.isArray(theme.representatives) ? theme.representatives : [];
       detail.textContent = reps.length
-        ? reps.slice(0, 3).map((text) => `· ${text}`).join("\n")
-        : (theme.summary || "");
+        ? reps.slice(0, 3).map((text) => `· ${prettyMemoryText(text)}`).join("\n")
+        : prettyMemoryText(theme.summary || "");
 
       item.append(label, meta, summary, bar, detail);
       item.addEventListener("click", () => {
@@ -1205,15 +1226,19 @@
       }
       const memories = Array.isArray(dream.memories) ? dream.memories : [];
       const parts = memories.slice(0, 3)
-        .map((memory) => String(memory.summary || memory.text || "").trim())
+        .map((memory) => prettyMemoryText(memory.summary || memory.text || ""))
         .filter(Boolean);
       if (els.memoryDreamMeta) {
         els.memoryDreamMeta.textContent =
           `${dreamAgo(dream.created_at)} · ${memories.length} 段旧记忆重新浮现`;
       }
       if (els.memoryDreamText) {
+        const dreamBody = parts.reduce(
+          (acc, part) => (acc ? acc + (/[。！？!?…；;，,、]$/.test(acc) ? "" : "；") + part : part),
+          "",
+        );
         els.memoryDreamText.textContent = parts.length
-          ? parts.join("、") + (memories.length > parts.length ? "…" : "")
+          ? dreamBody + (memories.length > parts.length ? "…" : "")
           : "几段没有留下文字的旧经历";
       }
       els.memoryDream.hidden = false;
@@ -1971,7 +1996,7 @@
           ? "识别中……"
           : state === "browser"
             ? "浏览器识别中……"
-            : "说点什么，或按麦克风…";
+            : "对她说点什么…";
   }
 
   function mergeChunks(chunks) {
@@ -2689,6 +2714,14 @@
   }
 
   els.send.addEventListener("click", () => sendSay(els.sayInput.value));
+  document.querySelectorAll(".dialogue-prompts [data-prompt]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (!els.sayInput) return;
+      els.sayInput.value = btn.dataset.prompt || btn.textContent.trim();
+      els.sayInput.focus();
+      els.sayInput.setSelectionRange(els.sayInput.value.length, els.sayInput.value.length);
+    });
+  });
   els.sayInput.addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
       e.preventDefault();
