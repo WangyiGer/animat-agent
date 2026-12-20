@@ -37,7 +37,7 @@ IS_WINDOWS = sys.platform == "win32"
 CREATE_NO_WINDOW = 0x08000000
 
 # 本地安装的 agent-desktop（npm 包）；可用 ANIMAT_DESKTOP_CLI 指向自建/其他版本
-DEFAULT_PKG_DIR = Path(r"C:\NLB-work\tools\agent-desktop\node_modules\agent-desktop")
+DEFAULT_PKG_DIR = Path.home() / "NLB-work" / "tools" / "agent-desktop" / "node_modules" / "agent-desktop"
 MAX_TREE_LINES = 45
 MAX_TREE_CHARS = 1600
 REF_RE = re.compile(r"^@([A-Za-z0-9]+):e\d+$")

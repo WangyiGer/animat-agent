@@ -1026,7 +1026,7 @@ def register_pc_tools(nervous=None) -> None:
                 ),
                 "cwd": ParamSpec(
                     type=ParamType.STRING, default="", required=False,
-                    description="在哪个目录里做。不给就用默认工作目录（E:\\\\NLB）",
+                    description="在哪个目录里做。不给就用默认工作目录（allowed_task_dirs 的首个目录）",
                 ),
             },
         ))
