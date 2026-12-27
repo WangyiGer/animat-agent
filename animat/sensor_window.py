@@ -158,6 +158,9 @@ class SensorWindow:
         }
         self._attention_hints: list[AttentionHint] = []
         self._latest_frame: Optional[SensorFrame] = None
+        # 各模态最近一次已知数值缓存：半包（缺少某字段）到达时沿用上次实测值，
+        # 不用硬编码默认值覆盖真实状态。
+        self._last_values: dict[str, dict] = {}
 
     # ── 数据写入 ──
     def add_frame(self, modality: str, payload: dict, timestamp: Optional[float] = None):
@@ -187,17 +190,56 @@ class SensorWindow:
                 "fundamental_freq": _as_float(payload.get("fundamental_freq", 0)),
             }
         elif modality == "vision":
+            # 空间走动/环视帧（moved/looked）不带人脸与距离字段：缺失字段沿用
+            # 上一次观测，避免相邻两行在“人脸=有/1.5m”与“人脸=无/10m”之间闪跳。
+            prev = self._last_values.get("vision", {})
             values = {
-                "distance_m": _as_float(payload.get("distance_m", 10), 10.0),
-                "face_detected": _as_bool(payload.get("face_detected", False)),
-                "gaze_seconds": _as_float(payload.get("gaze_seconds", 0)),
+                "distance_m": _as_float(
+                    payload["distance_m"]
+                    if payload.get("distance_m") is not None
+                    else prev.get("distance_m", 10.0),
+                    10.0,
+                ),
+                "face_detected": _as_bool(
+                    payload["face_detected"]
+                    if payload.get("face_detected") is not None
+                    else prev.get("face_detected", False)
+                ),
+                "gaze_seconds": _as_float(
+                    payload["gaze_seconds"]
+                    if payload.get("gaze_seconds") is not None
+                    else prev.get("gaze_seconds", 0.0),
+                    0.0,
+                ),
             }
         elif modality == "intero":
+            # env_simulator 的环境内感包只含光照/底噪，没有电量、体温、倾角与充电状态。
+            # 旧实现对缺失字段填默认 100%、37°C、未充电，导致窗口里真实电量与 100%
+            # 交替出现，模型据此坚信“电量乱跳、充电时断时续”。改为缺失沿用实测值。
+            prev = self._last_values.get("intero", {})
             values = {
-                "battery_pct": _as_float(payload.get("battery_pct", 100), 100.0),
-                "temperature": _as_float(payload.get("temperature", 37), 37.0),
-                "imu_tilt_deg": _as_float(payload.get("imu_tilt_deg", 0)),
-                "charging": _as_bool(payload.get("charging", False)),
+                "battery_pct": _as_float(
+                    payload["battery_pct"]
+                    if payload.get("battery_pct") is not None
+                    else prev.get("battery_pct", 100.0),
+                    100.0,
+                ),
+                "temperature": _as_float(
+                    payload["temperature"]
+                    if payload.get("temperature") is not None
+                    else prev.get("temperature", 37.0),
+                    37.0,
+                ),
+                "imu_tilt_deg": _as_float(
+                    payload["imu_tilt_deg"]
+                    if payload.get("imu_tilt_deg") is not None
+                    else prev.get("imu_tilt_deg", 0.0)
+                ),
+                "charging": _as_bool(
+                    payload["charging"]
+                    if payload.get("charging") is not None
+                    else prev.get("charging", False)
+                ),
             }
         
         frame = SensorFrame(
@@ -211,6 +253,8 @@ class SensorWindow:
             self._frames[modality].append(frame)
         
         self._latest_frame = frame
+        if modality in ("vision", "intero"):
+            self._last_values[modality] = dict(values)
         self._trim()
 
     def add_attention_hint(self, hint: AttentionHint):

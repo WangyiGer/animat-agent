@@ -872,8 +872,8 @@
     gNotes.innerHTML = "";
     const boxes = [
       { x: 26, title: "怎么读这张图", lines: ["箭头方向 = 真实数据流向；数字圆标 1–4 是主线思考链。", "顶部青线与底部蓝线是 MQTT 总线往返闭环；所有端口仅监听 127.0.0.1 本机回环。"], color: "teal" },
-      { x: 494, title: "本机真实运行参数", lines: ["Python 3.12 asyncio · MQTT amqtt :1883 · Redis Memurai :6379 · Web :8090", "云端模型 sensenova-6.8-flash-lite · 思考间隔约 20s · 本地 SenseVoice int8 离线识别"], color: "blue" },
-      { x: 962, title: "边界与诚实说明", lines: ["工具 ANIMAT_TOOLS=0 当前未启用（灰虚线）；开启后敏感操作仍需确认。", "根目录 digital-life-core 是另一套独立 TS 插件内核，不在本进程链内，未画假连线。"], color: "violet" },
+      { x: 494, title: "本机真实运行参数", lines: ["Python 3.12 asyncio · MQTT amqtt :1883 · Redis Memurai :6379 · Web :8090", "云端模型 sensenova-6.8-flash-lite · 思考间隔约 12–20s · 本地 SenseVoice int8 离线识别"], color: "blue" },
+      { x: 962, title: "边界与诚实说明", lines: ["电脑软件工具 ANIMAT_TOOLS=0 关闭（灰虚线；身体动作与说话保留）；开启后敏感操作仍需确认。", "根目录 digital-life-core 是另一套独立 TS 插件内核，不在本进程链内，未画假连线。"], color: "violet" },
     ];
     for (const b of boxes) {
       gNotes.appendChild(el("rect", { x: b.x, y: 690, width: 452, height: 116, rx: 14, fill: "#0a1422", stroke: "rgba(142,178,220,.15)" }));

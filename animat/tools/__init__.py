@@ -51,8 +51,24 @@ def init_tools(nervous=None) -> ToolRegistry:
     return registry
 
 
+def init_body_tools() -> ToolRegistry:
+    """只注册虚拟身体/房间内执行器工具（不含 pc_* 电脑工具与 web_search）。
+
+    供 ANIMAT_TOOLS=0（关闭电脑软件工具）时使用：她仍能在自己的虚拟房间里
+    走动、环视、做表情手势、调灯光和说话，但不会触碰用户的电脑软件。
+    """
+    from animat.tools.effector import register_effector_tools
+
+    register_effector_tools()
+    logger.info(
+        "身体工具初始化完成（未开启电脑软件工具），共 %d 个: %s",
+        len(registry.names()), ", ".join(registry.names()),
+    )
+    return registry
+
+
 def tools_enabled() -> bool:
-    """工具调用总开关，可用 ANIMAT_TOOLS=0 关闭。"""
+    """电脑软件工具（pc_*）开关，可用 ANIMAT_TOOLS=0 关闭；身体动作与说话不受影响。"""
     return os.getenv("ANIMAT_TOOLS", "1") not in ("0", "false", "False")
 
 

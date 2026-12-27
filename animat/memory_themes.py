@@ -527,7 +527,8 @@ class MemoryThemeBuilder:
             m.summary or m.text
             for m in sorted(
                 members,
-                key=lambda m: (m.intensity, m.last_access, m.timestamp),
+                # 代表原句按事件本身的强度与发生时间挑，不按被动刷新的 last_access
+                key=lambda m: (m.intensity, m.timestamp),
                 reverse=True,
             )
         ]

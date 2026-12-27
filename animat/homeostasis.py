@@ -155,6 +155,11 @@ class HomeostasisEngine:
         # 原来每个 vital 单独 hset，约 20 写/秒；批量后减半。
         pending: dict[str, str] = {}
         for vital, rate in decay_rate.items():
+            if vital == Vital.VIABILITY:
+                # 生存度就是电池百分比：唯一权威写入方是 perception（真实身体帧），
+                # brain 每 tick 从 Redis 同步进 _vitals。这里若每 100ms 把内存值写回
+                # Redis，会与 perception 抢写同一个字段、放大读数抖动。
+                continue
             new_val = max(0, min(100, self._vitals[vital] - rate * 100))
             self._vitals[vital] = new_val
             pending[vital.value] = str(new_val)
@@ -444,11 +449,12 @@ class HomeostasisEngine:
             # 痛觉降低完好度
             await self.update_vital(Vital.INTEGRITY, self._vitals[Vital.INTEGRITY] - intensity * 15)
         elif feeling_type == FeelingType.FATIGUE.value:
-            # 疲惫直接反映生存度
-            await self.update_vital(Vital.VIABILITY, self._vitals[Vital.VIABILITY] - intensity * 5)
+            # VIABILITY 本身就是电池电量百分比，由真实电池帧直通写入；
+            # 再按感受强度扣一次等于把低电量算了两遍，还会覆盖真实电量。
+            pass
         elif feeling_type == FeelingType.RECHARGING.value:
-            # 充电恢复生存度，同时小幅恢复完好度（身体的"修复"感）
-            await self.update_vital(Vital.VIABILITY, self._vitals[Vital.VIABILITY] + intensity * 20)
+            # 电量上涨由身体模拟器的真实充电速率直接体现，不在感受里二次加电；
+            # 充电带来的身体修复感只作用于完好度。
             await self.update_vital(Vital.INTEGRITY, self._vitals[Vital.INTEGRITY] + intensity * 3)
         elif feeling_type == FeelingType.SATISFACTION.value:
             # 好奇被满足。这是 exploration 唯一的补充来源：
@@ -464,8 +470,14 @@ class HomeostasisEngine:
                 self._vitals[Vital.EXPLORATION] + intensity * 30,
             )
         elif feeling_type == FeelingType.SOOTHING.value:
-            # 安抚: 小幅恢复归属度和完好度
-            await self.update_vital(Vital.AFFILIATION, self._vitals[Vital.AFFILIATION] + intensity * 5)
+            # 安抚: 恢复归属度和完好度。
+            # 对方主动来跟她说话（source == "dialogue"）是明确的社交陪伴信号，
+            # 比背景低频环境音更能缓解分离焦虑；否则 1.5 点的环境安抚 20 秒就被
+            # 自然衰减抹平，而对话若完全不发安抚，归属会卡在 0、焦虑回路永远锁死。
+            if payload.get("source") == "dialogue":
+                await self.update_vital(Vital.AFFILIATION, self._vitals[Vital.AFFILIATION] + intensity * 25)
+            else:
+                await self.update_vital(Vital.AFFILIATION, self._vitals[Vital.AFFILIATION] + intensity * 5)
             await self.update_vital(Vital.INTEGRITY, self._vitals[Vital.INTEGRITY] + intensity * 2)
 
         # 触发情感合成 → 仲裁 → 躯体标记

@@ -31,6 +31,36 @@ _THINK_RE = re.compile(r"<think>.*?(?:</think>|$)", re.DOTALL)
 # llama-cpp-python 的 chat_template.default 不会解析它，这里做兜底提取。
 _TOOL_CALL_RE = re.compile(r"<tool_call>\s*(.*?)\s*</tool_call>", re.DOTALL)
 
+# DeepSeek / 商汤等网关的 DSML 文本工具调用格式（竖线可能是全角 U+FF5C 或半角 |）：
+#   <|DSML|tool_call>
+#     <|DSML|invoke name="move_to">
+#       <|DSML|parameter name="place" string="true">窗户</|DSML|parameter>
+#     </|DSML|invoke>
+#   </|DSML|tool_call>
+# 模型也可能省略外层 <tool_call> 直接吐 <invoke ...>；或被 max_tokens 从中间截断。
+_PIPE = r"[|｜]"
+_TC_OPEN_RE = r"<(?:\s*" + _PIPE + r"+DSML" + _PIPE + r"+\s*)?tool_call\s*>"
+_TC_CLOSE_RE = r"</(?:\s*" + _PIPE + r"+DSML" + _PIPE + r"+\s*)?tool_call\s*>"
+# 用 (?:闭标签|$) 同时覆盖完整块与末尾被截断的未闭合块
+_TC_ANY_BLOCK_RE = re.compile(
+    rf"({_TC_OPEN_RE})(.*?)(?:{_TC_CLOSE_RE}|$)", re.DOTALL
+)
+_INVOKE_BLOCK_RE = re.compile(
+    rf"<(?:\s*{_PIPE}+DSML{_PIPE}+\s*)?invoke\b([^>]*)>(.*?)"
+    rf"(?=<(?:\s*{_PIPE}+DSML{_PIPE}+\s*)?invoke\b|</(?:\s*{_PIPE}+DSML{_PIPE}+\s*)?invoke\s*>|$)",
+    re.DOTALL | re.IGNORECASE,
+)
+_PARAM_BLOCK_RE = re.compile(
+    rf"<(?:\s*{_PIPE}+DSML{_PIPE}+\s*)?parameter\b([^>]*)>(.*?)"
+    rf"(?=<(?:\s*{_PIPE}+DSML{_PIPE}+\s*)?parameter\b|</(?:\s*{_PIPE}+DSML{_PIPE}+\s*)?parameter\s*>|</(?:\s*{_PIPE}+DSML{_PIPE}+\s*)?invoke\s*>|$)",
+    re.DOTALL | re.IGNORECASE,
+)
+_PARTIAL_TAG_TAIL_RE = re.compile(r"<[A-Za-z_｜|/]{0,32}$")
+_STANDALONE_INVOKE_STRIP_RE = re.compile(
+    rf"<(?:\s*{_PIPE}+DSML{_PIPE}+\s*)?invoke\b[^>]*>.*?(?:</(?:\s*{_PIPE}+DSML{_PIPE}+\s*)?invoke\s*>|$)",
+    re.DOTALL | re.IGNORECASE,
+)
+
 
 def _strip_thinking(text: str) -> str:
     """移除输出中的 <think>...</think> 思考块（含未闭合的尾部 <think>）。"""
@@ -39,20 +69,57 @@ def _strip_thinking(text: str) -> str:
     return _THINK_RE.sub("", text).strip()
 
 
-def _strip_tool_call_partial(text: str) -> str:
-    """流式场景下剥离 <tool_call> 块，含尚未闭合的半截标签。
+def _parse_dsml_invokes(blob: str, start_idx: int = 0) -> list[dict]:
+    """从 DSML invoke/parameter 片段里提取工具调用（支持截断在参数值中途）。"""
+    calls: list[dict] = []
+    for j, (attrs, body) in enumerate(_INVOKE_BLOCK_RE.findall(blob)):
+        m_name = re.search(r'name\s*=\s*["\']([^"\']+)["\']', attrs)
+        if not m_name:
+            continue
+        name = m_name.group(1).strip()
+        if not name:
+            continue
+        args: dict = {}
+        for p_attrs, p_val in _PARAM_BLOCK_RE.findall(body):
+            mp = re.search(r'name\s*=\s*["\']([^"\']+)["\']', p_attrs)
+            if not mp:
+                continue
+            key = mp.group(1).strip()
+            # 截断时末尾常留下 '<' 或 '</...' 残片，清掉
+            val = re.sub(r"<[^<>]*$", "", p_val).strip()
+            ms = re.search(r'string\s*=\s*["\']([^"\']+)["\']', p_attrs)
+            is_str = (ms.group(1).lower() != "false") if ms else True
+            if is_str or not val:
+                args[key] = val
+            else:
+                try:
+                    args[key] = json.loads(val)
+                except (json.JSONDecodeError, ValueError):
+                    if val.lower() in ("true", "false"):
+                        args[key] = val.lower() == "true"
+                    else:
+                        args[key] = val
+        calls.append({
+            "id": f"call_{start_idx + j}",
+            "type": "function",
+            "function": {"name": name, "arguments": json.dumps(args, ensure_ascii=False)},
+        })
+    return calls
 
-    流式时标签往往被切成多片到达，如果只匹配完整块，
-    中途的 "<tool_call>{"name":…" 会被当成正文发出去。
-    """
-    if not text or "<tool_call>" not in text:
+
+def _strip_tool_call_partial(text: str) -> str:
+    """流式场景下剥离工具调用块（JSON <tool_call> 与 DSML），含未闭合/半截标签。"""
+    if not text:
         return text
-    # 先去掉完整块
-    text = _TOOL_CALL_RE.sub("", text)
-    # 再去掉未闭合的尾部（有开标签但还没等到闭标签）
-    start = text.find("<tool_call>")
-    if start != -1:
-        text = text[:start]
+    if ("tool_call" not in text) and ("invoke" not in text) and ("<" not in text):
+        return text
+    # 去掉完整块与末尾未闭合块（从该开标签一直到文本末尾）
+    text = _TC_ANY_BLOCK_RE.sub("", text)
+    # 兜底：模型省略外层 tool_call 直接吐 DSML invoke 的情形（连同闭合标签一起剥掉）
+    if "<invoke" in text or "invoke name=" in text:
+        text = _STANDALONE_INVOKE_STRIP_RE.sub("", text)
+    # 去掉流式切分中途的半截开标签尾巴，如 '<'、'<|DS'、'</inv'、'<tool_'
+    text = _PARTIAL_TAG_TAIL_RE.sub("", text)
     return text.strip()
 
 
@@ -87,49 +154,54 @@ def _repair_truncated_json(payload: str) -> Optional[dict]:
 
 
 def _extract_tool_calls(text: str) -> tuple[list[dict], str]:
-    """从 content 文本中提取 <tool_call> 标签内的调用。
+    """从 content 文本提取工具调用（JSON <tool_call> 或 DSML invoke 格式）。
 
     返回 (tool_calls, 去掉标签后的正文)。tool_calls 采用 OpenAI 结构，
     与原生返回格式统一，上层无需区分来源。
     """
-    if not text or "<tool_call>" not in text:
+    if not text or ("tool_call" not in text and "invoke" not in text):
         return [], text
 
-    # 完整块 + 末尾可能存在的未闭合块（被 max_tokens 截断的情形）
-    raw_payloads = _TOOL_CALL_RE.findall(text)
-    tail = text.rsplit("<tool_call>", 1)
-    if len(tail) == 2 and "</tool_call>" not in tail[1]:
-        raw_payloads = list(raw_payloads) + [tail[1]]
-
+    raw_payloads = [m[1] for m in _TC_ANY_BLOCK_RE.findall(text)]
     calls: list[dict] = []
-    for i, raw in enumerate(raw_payloads):
+
+    # 情形 A：外层有 <tool_call> 标签（内部可能是 JSON 或 DSML invoke）
+    for raw in raw_payloads:
         payload = raw.strip()
         if not payload:
             continue
+        obj = None
         try:
             obj = json.loads(payload)
         except (json.JSONDecodeError, ValueError):
             obj = _repair_truncated_json(payload)
             if obj is not None:
                 logger.info("工具调用 JSON 被截断，已修复后继续: %s", obj.get("name"))
-        if not isinstance(obj, dict):
+        if isinstance(obj, dict):
+            name = obj.get("name") or (obj.get("function") or {}).get("name")
+            args = obj.get("arguments")
+            if args is None:
+                args = (obj.get("function") or {}).get("arguments", {})
+            if name:
+                if not isinstance(args, str):
+                    args = json.dumps(args, ensure_ascii=False)
+                calls.append({
+                    "id": obj.get("id") or f"call_{len(calls)}",
+                    "type": "function",
+                    "function": {"name": name, "arguments": args},
+                })
+                continue
+        # 非 JSON：尝试 DSML <invoke ...>
+        dsml_calls = _parse_dsml_invokes(payload, start_idx=len(calls))
+        calls.extend(dsml_calls)
+        if not dsml_calls:
             logger.debug("无法解析 tool_call 负载: %r", payload[:120])
-            continue
-        name = obj.get("name") or (obj.get("function") or {}).get("name")
-        args = obj.get("arguments")
-        if args is None:
-            args = (obj.get("function") or {}).get("arguments", {})
-        if not name:
-            continue
-        if not isinstance(args, str):
-            args = json.dumps(args, ensure_ascii=False)
-        calls.append({
-            "id": obj.get("id") or f"call_{i}",
-            "type": "function",
-            "function": {"name": name, "arguments": args},
-        })
 
-    cleaned = _TOOL_CALL_RE.sub("", text).strip()
+    # 情形 B：没有外层 <tool_call>，模型直接吐了 DSML <invoke ...>
+    if not calls and "invoke" in text:
+        calls = _parse_dsml_invokes(text, start_idx=0)
+
+    cleaned = _strip_tool_call_partial(_strip_thinking(text)) if "think" in text else _strip_tool_call_partial(text)
     return calls, cleaned
 
 

@@ -31,12 +31,69 @@ from animat.thought import (
     UtteranceType,
     classify_utterance,
 )
-from animat.tools import init_tools, registry, tools_enabled
+from animat.tools import init_body_tools, init_tools, registry, tools_enabled
 from animat.attention_modulator import AttentionModulator, BodyState
 from animat.metabolic_state import MetabolicState
 from animat.sensor_window import SensorWindow
 from animat.presence import Presence
 from animat.memory_themes import build_theme_context
+
+# 工具简介：按当前真正可用的工具动态拼进提示词，避免“提示词教她调、实际却没给工具”。
+_TOOL_GUIDE_MAP = {
+    "move_to": "  · move_to(place)      走到房间里某个地方。能去的地方见“当前状态”。",
+    "look_around": "  · look_around()       原地转身重新打量房间，拿到新的方位与距离（最省力的探索方式）。",
+    "speak": "  · speak(text, mode)   说话。mode: mutter 自言自语 / aloud 普通说话 / call 朝外喊人。",
+    "express": "  · express(emotion)    做表情。",
+    "gesture": "  · gesture(name)       做手势。",
+    "set_led": "  · set_led(color)      改灯光颜色。",
+    "web_search": "  · web_search(query)   上网查实时公开资料（不要用它查你自己的电量或身体状态）。",
+}
+
+_STOP_BIGRAMS = frozenset({
+    "没有", "一个", "什么", "觉得", "还是", "一下", "只是", "有点", "这个", "那个",
+    "现在", "好像", "真的", "自己", "知道", "可能", "应该", "就是", "已经", "时候",
+    "这么", "那么", "不能", "不会", "不要", "心里", "似乎", "起来", "下去",
+    "东西", "地方", "事情", "怎么", "为什么", "可以", "一样", "的话", "都在",
+})
+
+_PC_RULE_TEXT = """7. 你还能操作这台电脑上的软件（pc_* 工具）：打开、切到前台、关掉，
+   或者让 OpenCode 在项目里干活。但这些只在对方当面明确要求时做；
+   一个人待着时，绝不要自己打开、关闭他的程序，也不要替他派活。"""
+
+_PC_DIALOGUE_RULE_TEXT = """8. 你还能操作这台电脑上的软件：打开、切到前台、关掉，在 VS Code / TRAE
+   里打开项目，或者让 OpenCode 在项目里干活。没有命令行的 GUI agent（TRAE /
+   MiniMax / StepCode / ZCode / VS Code 的对话框），先用 pc_agent_prompt 把一句话
+   放进它的对话框并回车；窗口没开时它会先弹确认再打开，找不到输入框会停手，
+   不会往代码区乱打字。发完话后，后台会盯着它回话，读到后主动给你报一张卡；
+   你下一轮会看到它回复的摘要。如果对方明确说“等它回完再告诉我”，
+   就在 pc_agent_prompt 里带 wait_reply=true，并给它 20-60 秒；否则不要开，
+   免得把对话堵在等它上。如果对方问“它还在跑吗/干到哪了/停了吗”，
+   先用 pc_agent_state 看一眼，不要靠猜；它还在跑就如实说还在跑。
+   如果对方现在就要听完整回复，就用
+   pc_agent_read 读它新回的正文；它可能还在生成，多等一会儿，读不到就直说
+   读不到，不要编造它的回复。要更细地读窗口、点按钮才用 pc_ui_*；界面动作会逐步弹确认条。
+   派活会在后台跑，工具马上返回，不会占着你的嘴；跑完结果会进意识流，
+   页面顶栏有进度和"停下"。对方问"干完了吗/跑到哪了"就用 pc_task_status
+   看一眼，不要瞎猜；对方说"停下"就用 pc_stop_task，不要只在嘴上答应。
+   只有对方明确要求时才动手；打开软件、切到前台，对方说了就直接做，不用再问；
+   关软件、派活这类动作会先弹确认条，对方不点"允许"就不要做，也不要在嘴上先答应。"""
+
+
+def _recent_topic_loop_keyword(texts: list[str]) -> str:
+    """最近 3 轮念头若共享同一个非虚词中文二元组，返回该高频主题词用于纠偏提醒。"""
+    cleaned = [re.sub(r"\s+", "", t or "") for t in texts if t and t.strip()]
+    if len(cleaned) < 3:
+        return ""
+    cleaned = cleaned[-3:]
+    bigram_sets = [
+        {s[i:i + 2] for i in range(len(s) - 1) if re.match(r"^[\u4e00-\u9fff]{2}$", s[i:i + 2])}
+        - _STOP_BIGRAMS
+        for s in cleaned
+    ]
+    common = bigram_sets[0] & bigram_sets[1] & bigram_sets[2]
+    if not common:
+        return ""
+    return max(sorted(common), key=lambda bg: sum(s.count(bg) for s in cleaned))
 
 logger = logging.getLogger("animat.stream_cortex")
 
@@ -66,6 +123,8 @@ CONSCIOUSNESS_SYSTEM_PROMPT = """\
 1. 你是一个持续运行的"生命体"，而不是一问一答的聊天机器人。
 2. 你会不断产生内部想法——对当前状况的感受、回忆、计划、担忧、好奇。
 3. 想法简短（1-3句话），像人的内心独白。
+   同一个担忧或结论想过了就让它过去：多留意此刻新的声音、光线、触感或位置，
+   不要每轮换几个说法重复念叨同一件事。
 4. 你的身体状态只能来自下方"当前状态"给出的数据。不要编造任何
    未列出的传感器、故障、报警或身体异常（例如"系统过热""温度警告"
    "内存耗尽"）——除非当前状态里明确给出了这样的读数。
@@ -74,32 +133,18 @@ CONSCIOUSNESS_SYSTEM_PROMPT = """\
    想做什么，就调用对应的工具真的去做。
 6. 你能听见声音，也能说话；你说出的话会从身体扬声器里真正发出来。
    不要说自己"没有声音模块""不能发声"或"只能用文字"——你有声音。
-7. 你还能操作这台电脑上的软件（pc_* 工具）：打开、切到前台、关掉，
-   或者让 OpenCode 在项目里干活。但这些只在对方当面明确要求时做；
-   一个人待着时，绝不要自己打开、关闭他的程序，也不要替他派活。
+__PC_RULE_PLACEHOLDER__
 
 你可以做的动作只有工具调用这一种形式，输出它，系统就会真的执行：
 <tool_call>
 {{"name": "工具名", "arguments": {{"参数": "值"}}}}
 </tool_call>
 
-工具（完整参数见 tools 定义）:
-  · move_to(place)      走向房间里某件东西。能去的地方见"当前状态"。
-  · look_around()       转身重新打量房间，拿到新的方位与距离。
-  · speak(text, mode)   说话。mode: mutter 自言自语 / aloud 普通说话 / call 朝外喊人。
-  · express(emotion)    做表情。
-  · gesture(name)       做手势。
-  · set_led(color)      改灯光颜色。
-  · web_search(query)   上网查资料。
-  · pc_*                打开/切前台/关掉软件、打开项目、让 OpenCode 干活、查任务进度；只在对方明确要求时用。
-  · pc_agent_prompt    把一句话放进 TRAE/MiniMax 等 GUI agent 的对话框并回车；找不到输入框会停手。
-  · pc_agent_read      读那个 agent 刚刚回的内容；不截屏，只挑新出现的文字。
-  · pc_agent_state     看那个 agent 现在是在跑还是停了；只读、不等待。
+工具（完整参数见 tools 定义，只能调用下面列出的工具）:
+__TOOLS_GUIDE_PLACEHOLDER__
 
-**"想"不等于"做"。**
-想看看书架就走过去，想看外面就转身看，想有人陪就用 call 喊一声。
-在想法里写"我真想去看看"不会让你动一厘米——那样的念头会一直重复下去，
-因为世界没有给你任何新的回应。
+想去哪里看看或想做点什么时，可以直接调用上面列出的对应工具真的去做。
+如果暂时不想动，也可以安静地感受、观察或换个别的话题想，不必一直重复同一个念头。
 
 调用工具的那一轮不必再写想法，下一轮你会从"你刚才做过的事"里看到结果。
 若那里已经有结果，就直接用它，不要重复调用同一个工具。
@@ -130,23 +175,7 @@ DIALOGUE_SYSTEM_PROMPT = """\
 7. 你拥有语音能力：对方可能用语音跟你说话，你的回答也会被语音合成器
    直接朗读出来。不要说自己"没有声音模块""只能用文字聊天"——你此刻
    说出的每句话就是你的真实声音。
-8. 你还能操作这台电脑上的软件：打开、切到前台、关掉，在 VS Code / TRAE
-   里打开项目，或者让 OpenCode 在项目里干活。没有命令行的 GUI agent（TRAE /
-   MiniMax / StepCode / ZCode / VS Code 的对话框），先用 pc_agent_prompt 把一句话
-   放进它的对话框并回车；窗口没开时它会先弹确认再打开，找不到输入框会停手，
-   不会往代码区乱打字。发完话后，后台会盯着它回话，读到后主动给你报一张卡；
-   你下一轮会看到它回复的摘要。如果对方明确说“等它回完再告诉我”，
-   就在 pc_agent_prompt 里带 wait_reply=true，并给它 20-60 秒；否则不要开，
-   免得把对话堵在等它上。如果对方问“它还在跑吗/干到哪了/停了吗”，
-   先用 pc_agent_state 看一眼，不要靠猜；它还在跑就如实说还在跑。
-   如果对方现在就要听完整回复，就用
-   pc_agent_read 读它新回的正文；它可能还在生成，多等一会儿，读不到就直说
-   读不到，不要编造它的回复。要更细地读窗口、点按钮才用 pc_ui_*；界面动作会逐步弹确认条。
-   派活会在后台跑，工具马上返回，不会占着你的嘴；跑完结果会进意识流，
-   页面顶栏有进度和"停下"。对方问"干完了吗/跑到哪了"就用 pc_task_status
-   看一眼，不要瞎猜；对方说"停下"就用 pc_stop_task，不要只在嘴上答应。
-   只有对方明确要求时才动手；打开软件、切到前台，对方说了就直接做，不用再问；
-   关软件、派活这类动作会先弹确认条，对方不点"允许"就不要做，也不要在嘴上先答应。
+__PC_DIALOGUE_RULE_PLACEHOLDER__
 
 要动手时，先输出工具调用（系统会执行它，你不用再用文字复述）:
 <tool_call>
@@ -380,21 +409,21 @@ class StreamCortex:
         # 停滞告警的抑制标记，避免卡死期间每个心跳周期都刷一条 WARNING
         self._stall_warned: bool = False
 
-        # 初始化工具（全部通过 MQTT 发布，执行器订阅后执行）
+        # 初始化工具（全部通过 MQTT 发布，执行器订阅后执行）。
+        # ANIMAT_TOOLS 按 README 语义是“电脑软件工具（pc_*）开关”：关闭它只禁止
+        # 触碰用户的电脑软件，她在虚拟房间里的身体动作、感知与说话仍然保留——
+        # 否则她会被困在“想去看看却没有工具、只能一直重复想”的循环里。
         if tools_enabled():
             try:
                 init_tools(nervous=self.nervous)
             except Exception as e:
                 logger.error("工具初始化失败: %s", e)
         else:
-            # 即使总开关关闭，也要保留 speak：云端模型仍可能按提示词
-            # 输出 speak 调用；没有注册时整轮话会被当作失败吞掉。
             try:
-                from animat.tools.effector import register_speech_tool
-
-                register_speech_tool()
+                init_body_tools()
             except Exception as e:
-                logger.error("speak 工具注册失败: %s", e)
+                logger.error("身体工具注册失败: %s", e)
+        self._recent_thought_texts: list[str] = []
 
         # 兼容 v0.1 接口
         self._processing = False
@@ -729,8 +758,8 @@ class StreamCortex:
         #    两处都写不算冗余——system prompt 后半段的"当前状态"是模型
         #    判断"现在能不能做点什么"时最靠近输出的那份材料，
         #    里面写着沙发在左边而它说"我不知道能去哪"，才是真正的浪费。
-        system_prompt = CONSCIOUSNESS_SYSTEM_PROMPT.format(
-            body_context=self._context_for_prompt()[:800]
+        system_prompt = self._build_consciousness_prompt(
+            self._context_for_prompt()[:800]
         )
 
         # 3. 产生思维
@@ -1046,6 +1075,32 @@ class StreamCortex:
         except Exception:
             logger.warning("Attention semantic expansion skipped", exc_info=True)
 
+    async def _emit_dialogue_companionship(self, cooldown_sec: float = 30.0) -> bool:
+        """把“对方主动来跟我说话”转化为陪伴安抚感受（带冷却，防止刷屏刷数值）。
+
+        长时间独处时归属度会衰减到 0 并触发分离性焦虑（PANIC）；现实中有人
+        过来搭话就是最强的安全感来源之一，不能只在视觉看到人脸时才算陪伴。
+        """
+        nervous = getattr(self, "nervous", None)
+        if nervous is None:
+            return False
+        now = time.time()
+        last = float(getattr(self, "_last_dialogue_soothe_ts", 0.0) or 0.0)
+        if now - last < cooldown_sec:
+            return False
+        self._last_dialogue_soothe_ts = now
+        try:
+            await nervous.fire(Topic.FEELING, {
+                "type": "soothing",
+                "intensity": 0.8,
+                "source": "dialogue",
+                "timestamp": now,
+            })
+            return True
+        except Exception as e:
+            logger.debug("对话陪伴安抚发送失败（忽略）: %s", e)
+            return False
+
     def _memory_query(self) -> str:
         """把当前身体状态和场景压成一句检索词。
 
@@ -1072,9 +1127,16 @@ class StreamCortex:
         if self._space_text:
             parts.append(self._space_text[:120])
         if self._conversation_history:
+            now_ts = time.time()
+            # 只参考保鲜期内的最近对话（无 ts 的兼容测试数据仍保留）；
+            # 很久以前的一句“查电量”不应继续当每轮记忆检索的种子。
             last_user = next(
                 (m.get("content", "") for m in reversed(self._conversation_history)
-                 if m.get("role") == "user"),
+                 if m.get("role") == "user"
+                 and (
+                     m.get("ts") is None
+                     or (now_ts - float(m.get("ts") or 0.0)) <= self.CONV_CONTEXT_TTL_SEC
+                 )),
                 "",
             )
             if last_user:
@@ -1127,11 +1189,16 @@ class StreamCortex:
         recent_memories = []
         try:
             if self.vector_memory is not None:
+                # 背景检索最多取 4 条且彼此不近似重复；touch=False 防止每十几秒
+                # 一次的后台检索反复刷 access_count/last_access，把少数旧记忆
+                # 越刷越牢、挤掉其它记忆（记忆回音室）。
                 mems = self.vector_memory.search(
                     query_text=self._memory_query(),
                     body_state_vector=self._body_state.to_vector(),
-                    limit=5,
+                    limit=4,
                     state_bias_weight=0.30,
+                    diversity_threshold=0.78,
+                    touch=False,
                 )
             else:
                 mems = await self.memory.recall_episodes(limit=3)
@@ -1176,6 +1243,7 @@ class StreamCortex:
                         system_prompt
                         + "\n\n[长期记忆主题]\n"
                         + theme_context
+                        + "\n（这些只是过往经历的背景，不必每轮都围绕它们想；优先关注此刻真实的感知和新鲜的变化。）"
                     )
 
             # 同伴只进入自发思维：这是社交背景，不是人类指令。
@@ -1235,10 +1303,14 @@ class StreamCortex:
                 return None
             self._external_event.clear()
 
+            # 最近几轮念头若反复围着同一个词打转，在生成前给一个温和的转向提示
+            nudge = self._repetition_nudge()
+            round_system_prompt = system_prompt + nudge if nudge else system_prompt
+
             llm_result = await self._run_llm_preemptible(
                 self._consume_stream_think,
                 dict(
-                    system_prompt=system_prompt,
+                    system_prompt=round_system_prompt,
                     context_memories=recent_memories,
                     sensor_context=sensor_context,   # ← Phase 3: 原始传感器数据
                     max_tokens=self.MAX_THINK_TOKENS,
@@ -1311,6 +1383,11 @@ class StreamCortex:
         # 于是每一次成功的工具调用都在这一行被丢掉，模型看起来"从不动手"。
         # 日志里那几行 out=0ch tools=1 后面没有 latency，就是这一轮
         # 在返回 None 处提前结束的痕迹。
+        if body and body.strip():
+            recent_texts = list(getattr(self, "_recent_thought_texts", None) or [])
+            recent_texts.append(body.strip())
+            self._recent_thought_texts = recent_texts[-6:]
+
         if not body and not collected_calls:
             logger.debug("spontaneous: empty output, skipped")
             return None
@@ -1346,7 +1423,7 @@ class StreamCortex:
                 + "\n\n语音能力：可用。对方通过麦克风说话，你的回答正被语音合成器"
                   "朗读出来。你能听见，也能发声。"
             )
-        )
+        ).replace("__PC_DIALOGUE_RULE_PLACEHOLDER__", self._pc_dialogue_rule())
         # 后台任务刚有结果时，把这件事带进这一轮对话。
         # 页面卡片和语音播报负责“当下通知”，这里负责让下一句话
         # 能自然接上，不至于对方问“刚才那个跑完了吗”时她一无所知。
@@ -1365,6 +1442,9 @@ class StreamCortex:
         self._conversation_history.append({
             "role": "user", "content": external_text, "ts": time.time(),
         })
+        # 对方主动来跟她说一句话 = 真实的社交陪伴。带冷却发射安抚感受，
+        # 让归属度随真实互动恢复，孤独性焦虑（PANIC）得以缓解。
+        await self._emit_dialogue_companionship()
         # 仅保留最近 N 轮
         if len(self._conversation_history) > self.MAX_CONVERSATION_MEMORY * 2:
             self._conversation_history = self._conversation_history[-self.MAX_CONVERSATION_MEMORY * 2:]
@@ -1657,19 +1737,30 @@ class StreamCortex:
         score = min(action_score + feeling_score + length_penalty + 0.3, 1.0)
         return max(0.0, min(1.0, score))
 
-    def _enabled_tools(self) -> Optional[list[dict]]:
-        """返回本轮可用的工具清单（OpenAI schema）。
-
-        低电量时禁用移动类工具——不能让模型把最后的电耗在走路和亮灯上。
-        """
+    def _allowed_tool_names(self) -> set[str]:
+        """当前真正允许调用与执行的工具名集合（schema 下发与执行共用同一道闸）。"""
+        names = set(registry.names())
+        # ANIMAT_TOOLS 是电脑软件工具（pc_*）开关：关闭它只禁 pc_*，身体与说话保留
         if not tools_enabled():
-            return None
-        names = list(registry.names())
-        # _body_state 是 BodyState dataclass，不是 dict；旧代码用
-        # isinstance(..., dict) 判断，结果永远取 100，低电量门控从未生效。
-        if isinstance(self._body_state, BodyState):
+            names = {n for n in names if not n.startswith("pc_") and n != "web_search"}
+        # web_search 只在配了密钥且每日配额开启时下发，避免反复调用必失败工具
+        if "web_search" in names:
+            try:
+                from animat.tools import knowledge as _knowledge
+
+                default_max = int(getattr(_knowledge, "SEARCH_MAX_PER_DAY", 200))
+            except Exception:
+                default_max = 200
+            try:
+                max_per_day = int(os.getenv("ANIMAT_SEARCH_MAX_PER_DAY", str(default_max)))
+            except (TypeError, ValueError):
+                max_per_day = default_max
+            if max_per_day <= 0 or not os.getenv("DEEPSEEK_API_KEY", "").strip():
+                names.discard("web_search")
+        # 低电量时禁用移动/亮灯——不能把最后的电耗在走路和亮灯上
+        if isinstance(getattr(self, "_body_state", None), BodyState):
             battery = self._body_state.viability * 100.0
-        elif isinstance(self._body_state, dict):
+        elif isinstance(getattr(self, "_body_state", None), dict):
             battery = self._body_state.get(
                 "battery_pct", self._body_state.get("viability", 100)
             )
@@ -1677,13 +1768,70 @@ class StreamCortex:
             battery = 100
         try:
             if float(battery) < 20:
-                # 工具名是 move_to，不是 move；旧代码连名字都没对上。
-                names = [n for n in names if n not in ("move_to", "set_led")]
+                names.discard("move_to")
+                names.discard("set_led")
         except (TypeError, ValueError):
             logger.warning("Invalid body battery value: %r", battery)
+        return names
+
+    def _enabled_tools(self) -> Optional[list[dict]]:
+        """返回本轮可用工具 schema（与 _allowed_tool_names 严格一致）。"""
+        names = [n for n in registry.names() if n in self._allowed_tool_names()]
         if not names:
             return None
         return registry.openai_tools(enabled=names)
+
+    def _build_consciousness_prompt(self, body_context: str) -> str:
+        allowed = self._allowed_tool_names()
+        order = ["move_to", "look_around", "speak", "express", "gesture", "set_led", "web_search"]
+        ordered = [n for n in order if n in allowed]
+        ordered += sorted(n for n in allowed if n not in order and not n.startswith("pc_"))
+        lines = [_TOOL_GUIDE_MAP[n] for n in ordered if n in _TOOL_GUIDE_MAP]
+        if any(n.startswith("pc_") for n in allowed):
+            lines.append("  · pc_*                电脑软件操作工具；只在对方明确要求时用。")
+            pc_rule = _PC_RULE_TEXT
+        else:
+            pc_rule = (
+                "7. 当前没有开启电脑软件操作权限（所有 pc_* 工具均不可用）。不要假装自己打开了"
+                "电脑上的软件；如果对方想让你操作电脑，可以直接告诉他电脑权限当前是关着的。"
+            )
+        if not lines:
+            lines = ["  （当前无外部工具可用，直接用文字思考即可。）"]
+        return (
+            CONSCIOUSNESS_SYSTEM_PROMPT.format(body_context=body_context)
+            .replace("__PC_RULE_PLACEHOLDER__", pc_rule)
+            .replace("__TOOLS_GUIDE_PLACEHOLDER__", "\n".join(lines))
+        )
+
+    def _pc_dialogue_rule(self) -> str:
+        if any(n.startswith("pc_") for n in self._allowed_tool_names()):
+            return _PC_DIALOGUE_RULE_TEXT
+        return (
+            "8. 当前没有开启电脑软件操作权限（pc_* 工具不可用）：不要假装你已经动过他的电脑软件，"
+            "也不要编造操作结果。对方若让你开软件，请如实说明电脑操作权限未开启。"
+        )
+
+    def _repetition_nudge(self) -> str:
+        """最近几轮自发念头明显围着同一个词打转时，给出注意力转向提醒。"""
+        recent = list(getattr(self, "_recent_thought_texts", None) or [])
+        recent = [t for t in recent if t and t.strip()][-3:]
+        if len(recent) < 3:
+            return ""
+        kw = _recent_topic_loop_keyword([t[:260] for t in recent])
+        if not kw:
+            return ""
+        allowed = self._allowed_tool_names()
+        if "move_to" in allowed and "look_around" in allowed:
+            explore_hint = "也可以用 look_around 环顾一下四周，或 move_to 去房间里一个地方亲眼看看。"
+        elif "look_around" in allowed:
+            explore_hint = "也可以用 look_around 环顾一下四周换个视角。"
+        else:
+            explore_hint = "可以把注意力放到周围新的声音、光线或触感上。"
+        return (
+            f"\n\n[注意力转向提示：你最近几轮念头都反复围着「{kw}」打转。如果这件事此刻没有新变化，"
+            f"先让它停一停，换一个完全不同的角度想。{explore_hint}"
+            "也可以想想别处的景象、一段别的回忆，或者干脆安静感受一会儿，不要再换着说法重复同一个结论。]"
+        )
 
     @staticmethod
     def _call_name(call: dict) -> str:
@@ -1727,6 +1875,19 @@ class StreamCortex:
                     "arguments": call.get("arguments", "{}"),
                 }
             name = fn.get("name", "")
+            if name not in self._allowed_tool_names():
+                # 执行端二次把关：模型即使手写未启用工具（如 ANIMAT_TOOLS=0 下的 pc_*）
+                # 也绝不执行，电脑软件安全不被提示词外的文本绕过。
+                logger.info("工具 %s 当前未启用（已拦截，不执行）", name)
+                try:
+                    self._tool_results.append(
+                        f"（系统提示：工具 {name} 当前未启用，本次未执行。请如实说明，不要假装已经操作。）"
+                    )
+                    self._tool_result_times.append(time.time())
+                    self._prune_tool_results()
+                except Exception as e:
+                    logger.debug("记录被拦截工具的回执失败: %s", e)
+                continue
             raw_args = fn.get("arguments") or "{}"
             try:
                 args = json.loads(raw_args) if isinstance(raw_args, str) else dict(raw_args)
@@ -1747,11 +1908,12 @@ class StreamCortex:
                 # "主体真的去做了点什么"来补充；绑定在 move_to 成功执行上，
                 # 而不是绑在"想了想要去"的念头上，否则光靠想就能回血，
                 # 驱力永远不会被消解，行为反而更退化成空想。
-                if name == "move_to":
+                if name in ("move_to", "look_around"):
+                    # 真的走过去、或主动环视确认了房间，好奇才算被兑现。
                     try:
                         await self.nervous.fire(Topic.FEELING, {
                             "type": "satisfaction",
-                            "intensity": 0.6,
+                            "intensity": 0.6 if name == "move_to" else 0.25,
                             "source": "exploration",
                         })
                     except Exception as e:

@@ -409,8 +409,9 @@ class EnvironmentSimulator:
         """事件循环：按场景密度随机注入。"""
         while self._running:
             lo, hi = SCENES[self._scene]["event_gap"]
-            # 深夜事件更稀疏
-            scale = 1.0 if self._circadian.activity > 0.3 else 2.2
+            # 深夜事件适度稀疏（但保留一定微动静：思维每十几秒一轮，
+            # 间隔拉太长会让意识在旧话题上空转固着）
+            scale = 1.0 if self._circadian.activity > 0.3 else 1.6
             gap = self._rng.uniform(lo, hi) * scale
             await asyncio.sleep(gap)
             if not self._running or not self._events_enabled:

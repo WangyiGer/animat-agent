@@ -373,6 +373,8 @@ class VectorMemoryStore:
         category_filter: Optional[str] = None,
         recency_weight: float = 0.15,
         half_life_days: float = 14.0,
+        diversity_threshold: Optional[float] = None,
+        touch: bool = True,
     ) -> list[dict]:
         """检索相关记忆。
 
@@ -383,6 +385,11 @@ class VectorMemoryStore:
 
         时间新鲜度按半衰期衰减：两周前的高相似记忆仍然能被检索到，
         但同等相关的新记忆会排在前面。
+
+        diversity_threshold 非空时做近似去重：与已选记忆向量余弦相似度达到
+        阈值的条目跳过，避免一次召回 5 条几乎一样的旧话。
+        touch=False 时只读取不调用 _touch（不刷 access_count / last_access），
+        防止每十几秒一次的后台检索把少数旧记忆越刷越“新鲜”、永不遗忘。
         """
         if not self.memories:
             return []
@@ -429,11 +436,21 @@ class VectorMemoryStore:
         results = []
         selected: list[int] = []
         for idx in np.argsort(-combined):
-            mem = self.memories[int(idx)]
+            idx = int(idx)
+            mem = self.memories[idx]
             if emotion_filter and mem.emotion != emotion_filter:
                 continue
             if category_filter and mem.category != category_filter:
                 continue
+            if diversity_threshold is not None and selected:
+                is_redundant = False
+                for prev_idx in selected:
+                    sim = float(np.dot(self._embeddings[idx], self._embeddings[prev_idx]))
+                    if sim >= diversity_threshold:
+                        is_redundant = True
+                        break
+                if is_redundant:
+                    continue
             results.append({
                 **mem.to_dict(),
                 "_score": round(float(combined[idx]), 4),
@@ -441,10 +458,10 @@ class VectorMemoryStore:
                 "_body_match": round(float(body_scores[idx]), 4),
                 "_recency": round(float(recency_scores[idx]), 4),
             })
-            selected.append(int(idx))
+            selected.append(idx)
             if len(results) >= limit:
                 break
-        if selected:
+        if selected and touch:
             self._touch(selected, now)
         return results
 

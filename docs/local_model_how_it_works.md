@@ -300,7 +300,7 @@ ANIMAT_MAX_THINK_TOKENS=768 # 单轮思维输出上限，工具调用需额外�
 ANIMAT_LLM_VERBOSE=0        # 设 1 会打印大量 llama.cpp 内部日志，仅调试时开
 
 # 工具调用相关
-ANIMAT_TOOLS=1                      # 0 关闭全部工具
+ANIMAT_TOOLS=1                      # 0 关闭电脑软件工具（pc_*），保留身体动作与说话
 DEEPSEEK_API_KEY=sk-xxx             # web_search 需要
 ANIMAT_SEARCH_MAX_PER_DAY=200       # 搜索每日配额，防费用失控
 ANIMAT_CALL_COOLDOWN=60             # 主动呼唤冷却（秒）

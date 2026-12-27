@@ -110,6 +110,7 @@ python3 -m pytest tests/ -v
 | `test_memory_search.py` | 13 | 主题记忆流关键词多词匹配、大小写、情绪/主题/时间范围筛选、主题计数、情绪计数与相关度排序 |
 | `test_memory_export.py` | 7 | Markdown 头部元信息、摘要/原文引用、空结果、全局主题标记、主题/时间筛选元信息与下载文件名 |
 | `test_runtime_hardening.py` | 16 | 运行时加固、生命周期、异常输入与资源回收 |
+| `test_interoception_and_cognition_health.py` | 20 | 内感/视觉半包平滑、物理充电与电量持久化、记忆去重防回音室、工具开关语义与执行拦截、DSML 解析与防复读降级、对话陪伴恢复归属 |
 | `test_token_clusters.py` | 7 | 分组候选扩展、跨类去重、上限控制、调制器重建、敌意回路覆盖 |
 | `test_vector_memory.py` | 9 | 写入、召回、去重、遗忘与状态偏置 |
 | `test_dream_replay.py` | 3 | 空闲/冷却门控、显著记忆选择、访问强化与 JSONL 日志 |
@@ -119,7 +120,7 @@ python3 -m pytest tests/ -v
 | Scenario: Emotion Mixing | 4 | 恐惧+关怀、疼痛升级 RAGE、安全抚摸、PANIC 压过 PLAY |
 | Scenario: Spontaneous | 4 | 主动说/自言自语分类、记忆检索词拼接、低电经历召回 |
 
-当前全量合计 **120 passed, 1 skipped**（2026-12-27 实测；此前 101 项基线已扩充主题搜索、运行时加固与 LIVE 静态契约测试）。`test_memory_themes.py` 会验证“工作台/书架/电量/天气/社交”分桶，避免 300 多条记忆全部塌成一条主题；同时验证改名、置顶、隐藏、恢复和撤销持久化。`test_memory_search.py` 验证记忆流的关键词多词匹配、情绪筛选、主题筛选、时间范围筛选和相关度排序；`test_memory_export.py` 验证 Markdown 导出结构；`test_dream_replay.py` 验证梦境只在空闲/冷却条件满足时发生，并确实提升被回放记忆的访问权重。
+当前全量合计 **140 passed, 1 skipped**（2026-12-28 实测；新增 `test_interoception_and_cognition_health.py` 20 项根因回归测试）。`test_memory_themes.py` 会验证“工作台/书架/电量/天气/社交”分桶，避免 300 多条记忆全部塌成一条主题；同时验证改名、置顶、隐藏、恢复和撤销持久化。`test_memory_search.py` 验证记忆流的关键词多词匹配、情绪筛选、主题筛选、时间范围筛选和相关度排序；`test_memory_export.py` 验证 Markdown 导出结构；`test_dream_replay.py` 验证梦境只在空闲/冷却条件满足时发生，并确实提升被回放记忆的访问权重。
 
 ---
 

@@ -59,7 +59,7 @@ Animat 不是“问一句答一句”的聊天机器人。它把 LLM 放进一�
 | 长期主题 | 每 30 分钟把零散记忆聚成最多 4 条主题，并注入思考与对话上下文 |
 | 梦境回放 | 连续空闲 10 分钟后回放 2–5 条情感显著但久未访问的旧记忆；只强化、不改写，并作为“不是刚刚发生”的联想注入下一轮独白 |
 | 多 Animat 同伴 | MQTT 同伴链交换 presence / speech / emotion；同伴只进入自发思维，`peer_say` 只发社交语音 |
-| 电脑 / Agent 操作 | 8 个桌面软件白名单、23 个工具（代码缺省开启；本机 `.env` 当前设为 `ANIMAT_TOOLS=0` 关闭，开启后敏感桌面操作仍需人工确认） |
+| 电脑 / Agent 操作 | 8 个桌面软件白名单、23 个 `pc_*` 电脑工具（代码缺省开启；本机 `.env` 当前设为 `ANIMAT_TOOLS=0` 仅关闭电脑软件工具，身体动作与说话工具照常可用，开启后敏感桌面操作仍需人工确认） |
 | 生命周期 | 页面关闭后回收后台进程，避免常驻占用内存 |
 
 ---
@@ -243,9 +243,9 @@ python scripts/demo_attention_modulator.py
 | `ANIMAT_MODEL_PATH` | 本地 GGUF 路径 | `local` 模式必填 |
 | `ANIMAT_N_CTX` | 上下文窗口 | 默认 `4096`，不建议低于 4096 |
 | `ANIMAT_N_GPU_LAYERS` | GPU 卸载层数 | 不填则自动探测；`0` 为纯 CPU |
-| `ANIMAT_TOOLS` | 电脑工具总开关（代码缺省 `1`；本机 `.env` 当前为 `0`） | `0` 关闭电脑软件工具（说话不受影响），`1` 开启且敏感操作仍需人工确认 |
+| `ANIMAT_TOOLS` | 电脑软件工具（`pc_*`）开关（代码缺省 `1`；本机 `.env` 当前为 `0`） | `0` 仅关闭 `pc_*` 电脑软件工具（虚拟身体动作 `move_to`/`look_around`/表情/灯光与 `speak` 说话不受影响，`web_search` 也不下发；schema 下发与执行端双重门控），`1` 开启且敏感操作仍需人工确认 |
 | `DEEPSEEK_API_KEY` | 联网搜索 | 可选 |
-| `ANIMAT_SEARCH_MAX_PER_DAY` | 每日搜索上限 | 默认 `200` |
+| `ANIMAT_SEARCH_MAX_PER_DAY` | 每日搜索上限 | 默认 `200`；设为 `0` 或未配置 `DEEPSEEK_API_KEY` 时不下发 `web_search` |
 | `ANIMAT_AGENT_WATCH_SECONDS` | GUI Agent 回读时长 | 默认 `300` 秒 |
 | `ANIMAT_AGENT_ID` / `ANIMAT_AGENT_NAME` | 本机同伴身份 | 默认 `animat-main` / `Animat` |
 | `ANIMAT_PEER_PRESENCE_SEC` / `ANIMAT_PEER_TTL_SEC` | 同伴心跳间隔与离线判定 | 默认 `15` / `75` 秒 |
@@ -293,7 +293,7 @@ curl "http://127.0.0.1:8090/api/tts?text=你好，我是数字生命。&voice=lo
 pytest -q
 ```
 
-当前基线为 **120 passed, 1 skipped**（2026-12-27 实测；1 项跳过为需显式开启 `ANIMAT_RUN_LLM_EVAL=1` 的云端压力评估），覆盖：
+当前基线为 **140 passed, 1 skipped**（2026-12-28 实测；1 项跳过为需显式开启 `ANIMAT_RUN_LLM_EVAL=1` 的云端压力评估），覆盖：
 
 - 稳态与情绪混合
 - 生命周期：电量下降 → 恐惧 → 充电恢复
@@ -302,6 +302,11 @@ pytest -q
 - 梦境回放的空闲/冷却门控、显著记忆选择、访问强化与 JSONL 日志
 - 多 Animat 同伴链：消息校验、自身/他人过滤、两个 Animat 互发语音、同伴上下文只进自发思维、工具只暴露社交发言
 - 长期记忆主题聚类（先按工作台/书架/电量/天气/社交分桶，再在桶内聚类）
+- 内感半包电量平滑与视觉半包防假逼近、`decay_vitals` 与感受不重复改电量
+- 物理充电链路（`move_to` 到充电座充电/离开断电）与模拟器电量跨重启持久化
+- 记忆检索 `diversity_threshold` 去重与 `touch=False` 防回音室、对话记忆保鲜过滤
+- `ANIMAT_TOOLS` 电脑工具语义与执行端拦截、云端 `repetition_penalty` 映射与多参数顺序降级
+- DSML 文本工具调用（全角/半角竖线、截断参数）解析与流式剥离、对话陪伴恢复归属抗分离焦虑
 - 主题记忆流搜索、多词匹配、情绪筛选、相关度排序与 Markdown 导出；另提供跨主题“全库”搜索、主题筛选和时间范围筛选
 - 注意力 token 聚类与调制器重建
 - 本地 TTS、对话记忆、运行时加固

@@ -305,12 +305,27 @@ class PerceptionLayer:
         if not isinstance(payload, dict):
             logger.warning("Ignoring non-dict vision payload: %r", payload)
             return
-        distance = _as_float(payload.get("distance_m", 10), 10.0)
-        face = _as_bool(payload.get("face_detected", False))
+        self.sensor_window.add_frame("vision", payload)
+        # 空间反馈帧（event=moved/walking/looked）只带位置/朝向/事件文本，
+        # 不含人脸或测距信息：不能按默认值当成“10 米外且没有人脸”，
+        # 否则会在前后真人帧之间算出 10m↔1.5m 的假距离导数（假逼近感受）。
+        has_range_or_face = (
+            ("distance_m" in payload and payload.get("distance_m") is not None)
+            or ("face_detected" in payload and payload.get("face_detected") is not None)
+        )
+        if not has_range_or_face:
+            return
+        latest = self.sensor_window.get_latest("vision")
+        prev_values = (latest.values if latest else {}) or {}
+        distance = _as_float(
+            payload.get("distance_m", prev_values.get("distance_m", 10)),
+            prev_values.get("distance_m", 10.0),
+        )
+        face = _as_bool(
+            payload.get("face_detected", prev_values.get("face_detected", False))
+        )
         gaze = _as_float(payload.get("gaze_seconds", 0))
         now = time.time()
-
-        self.sensor_window.add_frame("vision", payload)
 
         d_dist = await self._compute_derivative("vision_distance", distance)
 
@@ -370,44 +385,51 @@ class PerceptionLayer:
         if not isinstance(payload, dict):
             logger.warning("Ignoring non-dict intero payload: %r", payload)
             return
-        battery = _as_float(payload.get("battery_pct", 100), 100.0)
         tilt = _as_float(payload.get("imu_tilt_deg", 0))
         now = time.time()
 
         self.sensor_window.add_frame("intero", payload)
 
-        # 直通同步：电量 → 生存度（不变）。Redis 断开时不能打断感知订阅。
-        from animat.homeostasis import Vital
-        if self.memory.redis is not None:
-            try:
-                await self.memory.redis.hset(
-                    RedisKeys.STATE_HOMEOSTASIS, Vital.VIABILITY.value, str(battery)
-                )
-            except Exception as e:
-                logger.warning("Interoception vitals sync skipped: %s", e)
+        # env_simulator 的环境内感包不含 battery_pct。只有收到真实身体电量帧时
+        # 才能更新 Redis 稳态值、_prev_battery 和充电/低电判定；缺失字段一律跳过，
+        # 绝不能用默认值 100% 覆盖真实电量（否则会假触发 recharging 并让模型看到跳变）。
+        has_battery = (
+            "battery_pct" in payload and payload.get("battery_pct") is not None
+        )
+        if has_battery:
+            battery = max(0.0, min(100.0, _as_float(payload["battery_pct"], self._prev_battery)))
+            # 直通同步：电量 → 生存度（唯一权威写入方）。Redis 断开时不能打断感知订阅。
+            from animat.homeostasis import Vital
+            if self.memory.redis is not None:
+                try:
+                    await self.memory.redis.hset(
+                        RedisKeys.STATE_HOMEOSTASIS, Vital.VIABILITY.value, str(battery)
+                    )
+                except Exception as e:
+                    logger.warning("Interoception vitals sync skipped: %s", e)
 
-        # 充电检测
-        if battery > self._prev_battery + 0.5:
-            delta = battery - self._prev_battery
-            if self._cooldown_ok("recharging", 10.0):
-                await self._emit_feeling(Feeling(
-                    type=FeelingType.RECHARGING,
-                    intensity=min(delta / 5.0, 1.0),
-                    source="interoception",
-                    raw_data=payload,
-                    timestamp=now,
-                ))
-        elif battery < PerceptionConfig.INTERO_LOW_BATTERY:
-            if self._cooldown_ok("fatigue", 30.0):
-                await self._emit_feeling(Feeling(
-                    type=FeelingType.FATIGUE,
-                    intensity=1.0 - (battery / PerceptionConfig.INTERO_LOW_BATTERY),
-                    source="interoception",
-                    raw_data=payload,
-                    timestamp=now,
-                ))
+            # 充电检测
+            if battery > self._prev_battery + 0.5:
+                delta = battery - self._prev_battery
+                if self._cooldown_ok("recharging", 10.0):
+                    await self._emit_feeling(Feeling(
+                        type=FeelingType.RECHARGING,
+                        intensity=min(delta / 5.0, 1.0),
+                        source="interoception",
+                        raw_data=payload,
+                        timestamp=now,
+                    ))
+            elif battery < PerceptionConfig.INTERO_LOW_BATTERY:
+                if self._cooldown_ok("fatigue", 30.0):
+                    await self._emit_feeling(Feeling(
+                        type=FeelingType.FATIGUE,
+                        intensity=1.0 - (battery / PerceptionConfig.INTERO_LOW_BATTERY),
+                        source="interoception",
+                        raw_data=payload,
+                        timestamp=now,
+                    ))
 
-        self._prev_battery = battery
+            self._prev_battery = battery
 
         # 失衡
         if tilt > PerceptionConfig.INTERO_IMU_TILT:

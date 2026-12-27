@@ -210,9 +210,9 @@ class CloudLLM:
         在流结束时汇总成一个 StreamThought.tool_calls，交给上层执行。
         部分模型仍会把调用写在 content 的 <tool_call> 标签里，这里同样兜底解析。
 
-        repetition_penalty 仅为与 LocalLLM 保持同一调用签名而接受：
-        OpenAI 兼容接口没有 repeat_penalty 这一概念，云端的复读抑制
-        交给 frequency/presence penalty 的网关默认值，这里不发送。
+        repetition_penalty 会映射为 OpenAI 兼容接口支持的防复读参数
+        （frequency_penalty 与 presence_penalty）；若网关不接受，下方会
+        自动去掉这两个参数降级重试，不会导致整轮失败。
         """
         self._ensure_loaded()
         kwargs = dict(
@@ -223,6 +223,10 @@ class CloudLLM:
             top_p=self.config.top_p if top_p is None else top_p,
             stream=True,
         )
+        if repetition_penalty is not None and float(repetition_penalty) > 1.0:
+            excess = min(0.8, max(0.0, float(repetition_penalty) - 1.0))
+            kwargs["presence_penalty"] = round(min(0.6, excess * 3.0), 3)
+            kwargs["frequency_penalty"] = round(min(0.4, excess * 2.0), 3)
         if logit_bias:
             kwargs["logit_bias"] = {str(k): v for k, v in logit_bias.items()}
         if tools:
@@ -231,36 +235,51 @@ class CloudLLM:
         thinking_extra = self._thinking_extra()
         if thinking_extra:
             kwargs["extra_body"] = thinking_extra
-        try:
-            stream = self._client.chat.completions.create(**kwargs)
-        except Exception as e:
-            if kwargs.get("extra_body") and (
-                "thinking" in str(e).lower() or "400" in str(e)
-            ):
-                logger.warning("云端 API 不接受 thinking 开关，已退回默认模式: %s", e)
-                kwargs.pop("extra_body", None)
+        # 顺序降级网关可能不认识的参数（thinking -> logit_bias -> penalty -> tools）。
+        # 用循环而不是在 except 分支里嵌套重试：若网关同时拒绝 thinking 和 penalty，
+        # 弹掉 extra_body 后重试再次报 400 时，还能继续命中 penalty 分支，不会把
+        # 第二次 400 直接漏给上层。每轮都至少 pop 掉一个参数，必然终止。
+        while True:
+            try:
                 stream = self._client.chat.completions.create(**kwargs)
-            elif logit_bias and ("logit_bias" in str(e).lower() or "400" in str(e)):
-                logger.warning("云端 API 不支持 logit_bias，已降级为无偏置采样")
-                kwargs.pop("logit_bias", None)
-                stream = self._client.chat.completions.create(**kwargs)
-            elif tools and ("tool" in str(e).lower() or "400" in str(e)):
-                # 模型/网关不支持 tools 时退回纯文本，不要整轮失败。
-                logger.warning("云端 API 不支持 tools，本轮退化为纯文本输出: %s", e)
-                kwargs.pop("tools", None)
-                kwargs.pop("tool_choice", None)
-                stream = self._client.chat.completions.create(**kwargs)
-            else:
+                break
+            except Exception as e:
+                msg = str(e).lower()
+                if kwargs.get("extra_body") and ("thinking" in msg or "400" in msg):
+                    logger.warning("云端 API 不接受 thinking 开关，已退回默认模式: %s", e)
+                    kwargs.pop("extra_body", None)
+                    continue
+                if logit_bias and ("logit_bias" in msg or "400" in msg):
+                    logger.warning("云端 API 不支持 logit_bias，已降级为无偏置采样")
+                    kwargs.pop("logit_bias", None)
+                    continue
+                if (
+                    ("frequency_penalty" in kwargs or "presence_penalty" in kwargs)
+                    and ("penalty" in msg or "400" in msg)
+                ):
+                    logger.warning("云端 API 不接受 penalty 参数，已降级为普通采样重试")
+                    kwargs.pop("frequency_penalty", None)
+                    kwargs.pop("presence_penalty", None)
+                    continue
+                if tools and ("tool" in msg or "400" in msg):
+                    # 模型/网关不支持 tools 时退回纯文本，不要整轮失败。
+                    logger.warning("云端 API 不支持 tools，本轮退化为纯文本输出: %s", e)
+                    kwargs.pop("tools", None)
+                    kwargs.pop("tool_choice", None)
+                    continue
                 raise
 
         accumulated = ""
         last_stripped = ""
         yielded_any = False
+        last_finish_reason = "stop"
         pending_calls: dict[int, dict] = {}
         for chunk in stream:
             if not chunk.choices:
                 continue
             choice = chunk.choices[0]
+            if getattr(choice, "finish_reason", None):
+                last_finish_reason = choice.finish_reason
             delta = getattr(choice, "delta", None)
             if delta is None:
                 continue
@@ -293,44 +312,51 @@ class CloudLLM:
             last_stripped = stripped
             if not new_part:
                 continue
-            finish_reason = choice.finish_reason
-            yielded_any = True
+            # 中间片段一律标 is_finished=False；统一在循环结束后发唯一一帧
+            # is_finished=True，把剥离完所有（含截断半截）标签的最终正文交给上层。
             yield StreamThought(
                 token_text=new_part,
                 token_id=-1,
                 accumulated_text=stripped,
-                is_finished=finish_reason is not None,
-                finish_reason=finish_reason,
+                is_finished=False,
+                finish_reason=None,
             )
+            yielded_any = True
 
-        # 汇总工具调用：原生分片优先，content 里的 <tool_call> 兜底。
-        if not pending_calls and "<tool_call>" in accumulated:
-            text_calls, _ = _extract_tool_calls(accumulated)
+        # 汇总工具调用：原生 delta.tool_calls 优先；否则解析正文里的
+        # <tool_call>{json}</tool_call> 或 <｜DSML｜tool_call>... 兜底。
+        if not pending_calls:
+            text_calls, final_text = _extract_tool_calls(_strip_thinking(accumulated))
             for i, call in enumerate(text_calls):
                 pending_calls[i] = call
+            final_clean = final_text
+        else:
+            # 有原生调用时也要把正文里可能夹杂的标签剥干净
+            final_clean = _strip_tool_call_partial(_strip_thinking(accumulated))
 
         if pending_calls:
-            final_text = _extract_tool_calls(_strip_thinking(accumulated))[1]
+            ordered = [pending_calls[i] for i in sorted(pending_calls)]
             yield StreamThought(
                 token_text="",
                 token_id=-1,
-                accumulated_text=final_text,
+                accumulated_text=final_clean,
                 is_finished=True,
                 finish_reason="tool_calls",
-                tool_calls=[pending_calls[i] for i in sorted(pending_calls)],
+                tool_calls=ordered,
+                raw_text=accumulated,
             )
             return
 
-        # 整轮都被 <think> 吃掉时，调用方需要知道"确实生成了但没有正文"。
-        if not yielded_any:
-            yield StreamThought(
-                token_text="",
-                token_id=-1,
-                accumulated_text=_strip_tool_call_partial(_strip_thinking(accumulated)),
-                is_finished=True,
-                finish_reason="stop",
-                raw_text=accumulated,
-            )
+        # 无论中途是否吐过正文，都发一个 is_finished=True 的最终帧；
+        # 防止上层 _run_llm_preemptible 因最后一帧是中间片段而漏掉收尾清洗。
+        yield StreamThought(
+            token_text="",
+            token_id=-1,
+            accumulated_text=_strip_tool_call_partial(_strip_thinking(accumulated)),
+            is_finished=True,
+            finish_reason=last_finish_reason or "stop",
+            raw_text=accumulated,
+        )
 
     def stream_think(
         self,

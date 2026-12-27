@@ -35,6 +35,7 @@ Bot 模拟器 —— Animat 的身体
 """
 
 import os
+from pathlib import Path
 import asyncio
 import json
 import logging
@@ -73,6 +74,11 @@ class BodySimulator:
         # 倾角：静止时轻微抖动，给感知层一个"传感器有噪声"的真实感
         self._tilt = 0.0
 
+        self._state_path = Path(
+            os.getenv("ANIMAT_SIM_STATE_FILE")
+            or (Path(__file__).resolve().parents[2] / "data" / "sim_bot_state.json")
+        )
+        self._last_state_save = 0.0
         self.host = os.getenv("MQTT_BROKER_HOST", "localhost")
         self.port = int(os.getenv("MQTT_BROKER_PORT", "1883"))
         self.alive = int(os.getenv("MQTT_KEEPALIVE", "60"))
@@ -161,7 +167,10 @@ class BodySimulator:
 
             if self._charging and self._battery >= 100.0:
                 self.charging = False
+                self._save_state(force=True)
                 logger.info("🔋 电量已满，自动停止充电")
+            else:
+                self._save_state()
 
             await asyncio.sleep(self.INTERO_INTERVAL)
 
@@ -174,21 +183,84 @@ class BodySimulator:
             await asyncio.sleep(2)
 
     async def _on_motor(self, payload: dict):
-        """处理 Animat 的动作，维护"走到充电位就有电"这条物理因果。
+        """处理 Animat 的移动动作，维护“走到充电座就有电”这条物理因果。
 
-        这条逻辑属于身体而非世界：机器人自己移动到充电位，电量就该上涨。
-        放在这里可保证电池状态只有一个写入方。
+        同时兼容两种移动指令（缺一不可，否则会出现“人到了充电座却永远不充电”）：
+          - 旧版指令 {"command": "move", "params": {"direction": "charger"}}
+          - 现行工具 move_to 发出的 {"command": "move_to", "place": "充电座"}
+        离开充电位去其它地点则停止充电。电池状态只有一个写入方。
         """
-        if payload.get("command") != "move":
+        command = payload.get("command")
+        if command == "move":
+            direction = (
+                (payload.get("params") or {}).get("direction")
+                or payload.get("direction")
+                or ""
+            )
+            if direction == "charger":
+                logger.info("🔌 Animat 移动到充电位，开始充电")
+                self.charging = True
+            elif self._charging:
+                logger.info("🔌 Animat 离开充电位，停止充电")
+                self.charging = False
+        elif command == "move_to":
+            place = str(
+                payload.get("place")
+                or (payload.get("params") or {}).get("place")
+                or ""
+            ).strip()
+            if not place:
+                return
+            if "充电" in place or "charger" in place.lower():
+                logger.info("🔌 Animat 前往充电座（move_to -> %s），开始充电", place)
+                self.charging = True
+            elif self._charging:
+                logger.info("🔌 Animat 前往 %s（move_to），离开充电位停止充电", place)
+                self.charging = False
+        else:
             return
-        direction = (payload.get("params") or {}).get("direction", "")
-        if direction == "charger":
-            logger.info("🔌 Animat 移动到充电位，开始充电")
-            self.charging = True
-        elif self._charging:
-            # 离开充电位 → 断电。这是物理常识，不是额外策略。
-            logger.info("🔌 Animat 离开充电位，停止充电")
-            self.charging = False
+        self._save_state(force=True)
+
+    def _save_state(self, force: bool = False) -> None:
+        """持久化当前电量与充电状态，避免模拟器重启后电量瞬间跳回 100%。"""
+        now = time.time()
+        if not force and now - self._last_state_save < 5.0:
+            return
+        self._last_state_save = now
+        try:
+            self._state_path.parent.mkdir(parents=True, exist_ok=True)
+            payload = {
+                "battery_pct": round(self._battery, 2),
+                "charging": bool(self._charging),
+                "ts": now,
+            }
+            tmp = self._state_path.with_suffix(".json.tmp")
+            tmp.write_text(
+                json.dumps(payload, ensure_ascii=False), encoding="utf-8"
+            )
+            tmp.replace(self._state_path)
+        except Exception as e:
+            logger.debug("保存身体模拟状态失败（忽略）: %s", e)
+
+    def _restore_state(self) -> None:
+        """启动时恢复上次电量；显式设置 ANIMAT_SIM_BATTERY 时以环境变量为准。"""
+        if "ANIMAT_SIM_BATTERY" in os.environ:
+            logger.info("ANIMAT_SIM_BATTERY 已显式指定（%.1f%%），跳过上次状态恢复", self._battery)
+            return
+        try:
+            if not self._state_path.exists():
+                return
+            if time.time() - self._state_path.stat().st_mtime > 7 * 86400:
+                logger.info("身体状态存档超过 7 天，忽略并从初始电量开始")
+                return
+            data = json.loads(self._state_path.read_text(encoding="utf-8"))
+            b = float(data.get("battery_pct"))
+            if 0.0 <= b <= 100.0:
+                self._battery = b
+                self._charging = bool(data.get("charging")) and b < 100.0
+                logger.info("🔋 已恢复上次身体电量: %.1f%%（充电中=%s）", b, self._charging)
+        except Exception as e:
+            logger.warning("读取身体状态存档失败，使用默认初始电量: %s", e)
 
     # ── 命令处理 ──
     async def _handle_command(
@@ -319,6 +391,7 @@ class BodySimulator:
 
             msg = " / ".join(lines) if lines else "ok"
             logger.info("🧍 身体命令已执行: %s -> %s", cmd, msg)
+            self._save_state(force=True)
             await self._publish(Topic.BODY_STATUS, {
                 "type": "ack", "cmd": cmd, "ok": True, "msg": msg, "ts": time.time(),
             })
@@ -336,6 +409,8 @@ class BodySimulator:
         ) as client:
             self._client = client
             self._running = True
+            self._restore_state()
+            self._save_state(force=True)
             logger.info("🧍 身体模拟器启动 — 电量 %.0f%% / 体温 %.1f°C",
                         self._battery, self._temperature)
             logger.info("   控制通道: %s  （操作请用 webui/body.html）",
