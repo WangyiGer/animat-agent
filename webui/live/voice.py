@@ -20,6 +20,11 @@ import wave
 import weakref
 from pathlib import Path
 
+# 必须在导入 numpy / sherpa-onnx 前限制数值库线程数：默认按满核开 OpenBLAS 缓冲，
+# 本机其它模型（如 Ollama）临时占满虚拟内存时会在初始化阶段直接 abort。
+for _thread_env in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
+    os.environ.setdefault(_thread_env, "1")
+
 import numpy as np
 
 logger = logging.getLogger("live.voice")

@@ -1,0 +1,1166 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>NLB 数字生命 · 技术架构与项目说明</title>
+<style>
+  :root {
+    --bg: #050911;
+    --panel: rgba(13, 23, 38, .92);
+    --panel-2: rgba(18, 31, 50, .82);
+    --line: rgba(142, 178, 220, .14);
+    --line-strong: rgba(142, 178, 220, .26);
+    --ink: #edf5fc;
+    --ink-2: #b9ccdd;
+    --ink-3: #8aa1b8;
+    --teal: #7cebd7;
+    --blue: #8cc2ff;
+    --violet: #b7a6ff;
+    --gold: #f6c978;
+    --rose: #f3a7bf;
+    --green: #93e6a8;
+    --font: "HarmonyOS Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Segoe UI", system-ui, sans-serif;
+    --mono: "Cascadia Code", Consolas, "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font); }
+  body {
+    min-height: 100vh;
+    background:
+      radial-gradient(55% 40% at 12% -4%, rgba(74, 170, 170, .16), transparent 62%),
+      radial-gradient(48% 38% at 94% 0%, rgba(126, 98, 190, .15), transparent 64%),
+      radial-gradient(50% 40% at 50% 105%, rgba(40, 100, 150, .14), transparent 66%),
+      #050911;
+    -webkit-font-smoothing: antialiased;
+  }
+  button { font-family: inherit; }
+  button:focus-visible, [tabindex="0"]:focus-visible {
+    outline: 2px solid var(--teal);
+    outline-offset: 3px;
+  }
+
+  .wrap { max-width: 1560px; margin: 0 auto; padding: 20px 24px 32px; }
+  .topbar {
+    display: flex; align-items: flex-end; justify-content: space-between;
+    gap: 16px; flex-wrap: wrap; margin-bottom: 14px;
+  }
+  .eyebrow {
+    font-family: var(--mono); font-size: 10px; letter-spacing: .24em;
+    color: var(--teal); text-transform: uppercase;
+  }
+  h1 {
+    margin: 6px 0 6px; font-size: 28px; line-height: 1.2;
+    letter-spacing: .02em; font-weight: 700; color: #f5faff;
+  }
+  h1 em { font-style: normal; color: var(--teal); }
+  .sub { margin: 0; color: var(--ink-3); font-size: 12.5px; line-height: 1.6; }
+
+  .status-pill {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 8px 13px; border-radius: 999px;
+    border: 1px solid var(--line-strong); background: rgba(12, 22, 36, .78);
+    color: var(--ink-2); font-size: 12px; white-space: nowrap;
+  }
+  .status-pill i {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--gold); box-shadow: 0 0 10px rgba(246, 201, 120, .5);
+  }
+  .status-pill[data-state="live"] { border-color: rgba(124, 235, 215, .38); color: #c8f5ea; }
+  .status-pill[data-state="live"] i { background: var(--teal); box-shadow: 0 0 10px var(--teal); }
+
+  .nav-row {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; flex-wrap: wrap; margin-bottom: 14px;
+  }
+  .tabs {
+    display: inline-flex; gap: 4px; padding: 4px;
+    border: 1px solid var(--line); border-radius: 14px;
+    background: rgba(10, 18, 30, .82);
+  }
+  .tab {
+    border: 1px solid transparent; background: transparent; color: var(--ink-2);
+    padding: 8px 16px; border-radius: 10px; font-size: 13px; cursor: pointer;
+    letter-spacing: .04em; transition: all .18s ease;
+  }
+  .tab:hover { color: #fff; background: rgba(142, 178, 220, .07); }
+  .tab[aria-selected="true"] {
+    background: linear-gradient(135deg, rgba(124, 235, 215, .18), rgba(140, 194, 255, .12));
+    border-color: rgba(124, 235, 215, .34); color: #eafffa; font-weight: 600;
+  }
+  .tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .btn {
+    border: 1px solid var(--line-strong); background: rgba(15, 27, 44, .85);
+    color: var(--ink); border-radius: 10px; padding: 8px 13px;
+    font-size: 12px; cursor: pointer; transition: all .18s ease;
+  }
+  .btn:hover { border-color: rgba(124, 235, 215, .45); color: var(--teal); }
+  .btn.primary {
+    border-color: rgba(124, 235, 215, .42);
+    background: linear-gradient(135deg, rgba(124, 235, 215, .2), rgba(140, 194, 255, .12));
+    color: #d8fff5; font-weight: 600;
+  }
+  .btn[aria-pressed="true"] { border-color: var(--teal); color: var(--teal); }
+
+  .panel {
+    border: 1px solid var(--line); border-radius: 20px;
+    background: linear-gradient(180deg, rgba(13, 23, 38, .94), rgba(7, 13, 23, .96));
+    box-shadow: 0 24px 60px rgba(0, 0, 0, .42), inset 0 1px 0 rgba(200, 225, 255, .05);
+    overflow: hidden;
+  }
+  [hidden] { display: none !important; }
+
+  .legend-bar {
+    display: flex; align-items: center; justify-content: space-between;
+    flex-wrap: wrap; gap: 10px; padding: 10px 16px;
+    border-bottom: 1px solid var(--line); font-size: 11.5px; color: var(--ink-3);
+  }
+  .legend-items { display: flex; flex-wrap: wrap; gap: 14px; }
+  .legend-items span { display: inline-flex; align-items: center; gap: 6px; }
+  .lg-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  .lg-line { width: 20px; height: 0; border-top: 2px solid currentColor; display: inline-block; }
+
+  .canvas-scroll { overflow-x: auto; width: 100%; scrollbar-width: thin; }
+  .canvas-scroll svg { display: block; width: 100%; height: auto; min-width: 980px; }
+  .canvas-hint {
+    display: none; padding: 6px 16px 10px; color: var(--ink-3); font-size: 11px;
+  }
+  @media (max-width: 1000px) {
+    .canvas-hint { display: block; }
+  }
+
+  /* SVG nodes */
+  .node { cursor: pointer; outline: none; }
+  .node rect.card {
+    fill: #0b1626; stroke: rgba(142, 178, 220, .24); stroke-width: 1.2;
+    transition: stroke .18s ease, filter .18s ease;
+  }
+  .node:hover rect.card, .node:focus-visible rect.card { stroke: rgba(124, 235, 215, .68); }
+  .node.selected rect.card {
+    stroke: var(--teal); stroke-width: 2.2;
+    filter: drop-shadow(0 0 14px rgba(124, 235, 215, .28));
+  }
+  .node.active-step rect.card {
+    stroke: var(--gold); stroke-width: 2.6;
+    filter: drop-shadow(0 0 20px rgba(246, 201, 120, .45));
+  }
+  .node.dimmed { opacity: .28; transition: opacity .2s ease; }
+  .edge { transition: opacity .2s ease, stroke-width .2s ease; }
+  .edge.dimmed { opacity: .12; }
+  .edge.active-step { stroke-width: 3.2 !important; filter: drop-shadow(0 0 8px currentColor); }
+
+  .flow-dash {
+    stroke-dasharray: 6 8;
+    animation: dashMove 1.4s linear infinite;
+  }
+  @keyframes dashMove { to { stroke-dashoffset: -28; } }
+
+  /* Bottom step + detail */
+  .below-grid {
+    display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(320px, .88fr);
+    gap: 14px; margin-top: 14px;
+  }
+  .card-box {
+    border: 1px solid var(--line); border-radius: 18px;
+    background: var(--panel); padding: 16px 18px;
+  }
+  .card-box h3 {
+    margin: 0 0 10px; font-size: 14px; font-weight: 600; color: #eaf5ff;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .card-box h3 span.tag {
+    font-size: 10.5px; font-weight: 500; color: var(--teal);
+    border: 1px solid rgba(124, 235, 215, .24); background: rgba(124, 235, 215, .07);
+    padding: 3px 8px; border-radius: 999px; white-space: nowrap;
+  }
+
+  .steps-row {
+    display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px;
+  }
+  .step-chip {
+    border: 1px solid var(--line); background: rgba(16, 28, 46, .7);
+    color: var(--ink-2); border-radius: 999px; padding: 5px 10px;
+    font-size: 11px; cursor: pointer;
+  }
+  .step-chip.current {
+    border-color: rgba(246, 201, 120, .55); background: rgba(246, 201, 120, .12); color: var(--gold);
+  }
+  .step-title { margin: 0 0 6px; font-size: 15px; color: #f4faff; font-weight: 600; }
+  .step-desc { margin: 0; font-size: 13px; line-height: 1.75; color: var(--ink-2); }
+  .step-product {
+    margin-top: 10px; padding: 9px 12px; border-radius: 11px; display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline;
+    background: rgba(124, 235, 215, .06); border: 1px solid rgba(124, 235, 215, .14);
+    font-size: 12px; color: #bfece2; line-height: 1.6;
+  }
+  .step-product b { color: var(--teal); font-weight: 600; }
+
+  .detail-title { font-size: 18px; font-weight: 700; color: #f6faff; margin: 0 0 4px; }
+  .detail-file { font-family: var(--mono); font-size: 11.5px; color: var(--blue); margin: 0 0 12px; }
+  .detail-plain { margin: 0 0 12px; font-size: 13px; line-height: 1.8; color: #d4e4f2; }
+  .kv { display: grid; grid-template-columns: 66px minmax(0, 1fr); gap: 6px 10px; font-size: 12px; line-height: 1.65; }
+  .kv dt { color: var(--ink-3); }
+  .kv dd { margin: 0; color: var(--ink-2); word-break: break-word; }
+  .kv dd code, .inline-code {
+    font-family: var(--mono); font-size: 11px; color: #a9d6ff;
+    background: rgba(140, 194, 255, .08); padding: 1px 5px; border-radius: 4px;
+  }
+
+  /* Plain guide */
+  .guide { padding: 20px; display: grid; gap: 16px; }
+  .guide-hero {
+    border: 1px solid rgba(124, 235, 215, .24); border-radius: 20px;
+    padding: 24px 26px;
+    background:
+      radial-gradient(80% 120% at 100% 0%, rgba(124, 235, 215, .14), transparent 60%),
+      linear-gradient(135deg, rgba(16, 34, 50, .95), rgba(12, 20, 36, .95));
+  }
+  .guide-hero h2 { margin: 6px 0 10px; font-size: 25px; line-height: 1.35; color: #f5faff; }
+  .guide-hero p { margin: 0; font-size: 14.5px; line-height: 1.85; color: #cfe2f2; max-width: 1080px; }
+  .guide-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .guide-grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .g-card {
+    border: 1px solid var(--line); border-radius: 18px; background: var(--panel);
+    padding: 18px 20px;
+  }
+  .g-card h3 { margin: 0 0 10px; font-size: 15.5px; color: #eaf6ff; display: flex; align-items: center; gap: 8px; }
+  .g-card h3 .num {
+    font-family: var(--mono); font-size: 11px; color: var(--teal);
+    padding: 2px 7px; border-radius: 6px; background: rgba(124, 235, 215, .09);
+    border: 1px solid rgba(124, 235, 215, .22);
+  }
+  .g-card p, .g-card li { font-size: 13px; line-height: 1.85; color: var(--ink-2); }
+  .g-card p { margin: 0 0 8px; }
+  .g-card p:last-child { margin-bottom: 0; }
+  .g-card ul, .g-card ol { margin: 6px 0 0; padding-left: 20px; }
+  .g-card li + li { margin-top: 5px; }
+  .g-card b { color: #eef7ff; font-weight: 600; }
+  .g-card .warn {
+    margin-top: 10px; padding: 9px 12px; border-radius: 10px;
+    border: 1px solid rgba(246, 201, 120, .26); background: rgba(246, 201, 120, .07);
+    color: #f3d59e; font-size: 12px; line-height: 1.7;
+  }
+  .analogy-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .analogy-table th, .analogy-table td {
+    text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top;
+  }
+  .analogy-table th { color: var(--ink-3); font-weight: 500; font-size: 11.5px; }
+  .analogy-table td:first-child { color: var(--teal); white-space: nowrap; font-weight: 600; }
+  .analogy-table tr:last-child td { border-bottom: 0; }
+
+  @media (max-width: 1080px) {
+    .below-grid { grid-template-columns: 1fr; }
+    .guide-grid, .guide-grid.two { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 720px) {
+    .wrap { padding: 14px 12px 24px; }
+    h1 { font-size: 22px; }
+    .tab { padding: 8px 11px; font-size: 12px; }
+    .guide { padding: 12px; }
+    .guide-hero { padding: 18px 16px; }
+    .guide-hero h2 { font-size: 20px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .flow-dash { animation: none; }
+    * { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="topbar">
+    <div>
+      <div class="eyebrow">NLB · ANIMAT AGENT · ARCHITECTURE</div>
+      <h1>数字生命 <em>技术架构全景</em></h1>
+      <p class="sub">按本机真实代码与运行进程绘制：每个节点标出真实文件、对应产物与运行状态；既可看进程链路，也可看意识循环。</p>
+    </div>
+    <div id="statusPill" class="status-pill" data-state="static"><i></i><span id="statusText">正在检测本地运行状态…</span></div>
+  </header>
+
+  <div class="nav-row">
+    <div class="tabs" role="tablist" aria-label="架构展示视图">
+      <button class="tab" role="tab" id="tab-topo" aria-selected="true" aria-controls="view-topo" data-tab="topo">运行拓扑图</button>
+      <button class="tab" role="tab" id="tab-cog" aria-selected="false" aria-controls="view-cog" data-tab="cog">认知循环图</button>
+      <button class="tab" role="tab" id="tab-guide" aria-selected="false" aria-controls="view-guide" data-tab="guide">大白话与背景</button>
+    </div>
+    <div class="tools">
+      <button id="demoBtn" class="btn primary" type="button" aria-pressed="false">▶ 演示数据流转</button>
+      <button id="clearSelBtn" class="btn" type="button" hidden>取消选中</button>
+      <button id="fitNoteBtn" class="btn" type="button" title="在浏览器新窗口打开本页">新窗口打开 ↗</button>
+    </div>
+  </div>
+
+  <!-- ===== 视图一：运行拓扑 ===== -->
+  <section id="view-topo" role="tabpanel" aria-labelledby="tab-topo">
+    <div class="panel">
+      <div class="legend-bar">
+        <div class="legend-items">
+          <span><i class="lg-dot" style="background:#7cebd7"></i>正在运行的进程 / 在线组件</span>
+          <span><i class="lg-dot" style="background:#8cc2ff"></i>内部模块 / 外部输入</span>
+          <span><i class="lg-dot" style="background:#b7a6ff"></i>长期记忆与梦境</span>
+          <span><i class="lg-dot" style="background:#f6c978"></i>情绪与内稳态核心</span>
+          <span><i class="lg-line" style="color:#8aa1b8"></i>灰虚线：当前默认关闭的能力</span>
+        </div>
+        <span>点击任意节点查看详情 · 支持键盘 Tab + Enter</span>
+      </div>
+      <div class="canvas-scroll">
+        <svg id="topoSvg" viewBox="0 0 1440 830" role="img" aria-label="NLB 数字生命运行拓扑架构图">
+          <defs>
+            <marker id="arr-teal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L9,5 L0,9 Z" fill="#7cebd7"></path>
+            </marker>
+            <marker id="arr-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L9,5 L0,9 Z" fill="#8cc2ff"></path>
+            </marker>
+            <marker id="arr-violet" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L9,5 L0,9 Z" fill="#b7a6ff"></path>
+            </marker>
+            <marker id="arr-gold" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L9,5 L0,9 Z" fill="#f6c978"></path>
+            </marker>
+            <marker id="arr-green" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L9,5 L0,9 Z" fill="#93e6a8"></path>
+            </marker>
+            <linearGradient id="cardFill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#102035"></stop>
+              <stop offset="100%" stop-color="#0a1422"></stop>
+            </linearGradient>
+          </defs>
+          <g id="topoBands"></g>
+          <g id="topoEdges"></g>
+          <g id="topoLabels"></g>
+          <g id="topoNodes"></g>
+          <g id="topoNotes"></g>
+        </svg>
+      </div>
+      <div class="canvas-hint">屏幕较窄：可左右滑动查看完整六列链路。</div>
+    </div>
+  </section>
+
+  <!-- ===== 视图二：认知循环 ===== -->
+  <section id="view-cog" role="tabpanel" aria-labelledby="tab-cog" hidden>
+    <div class="panel">
+      <div class="legend-bar">
+        <div class="legend-items">
+          <span><i class="lg-dot" style="background:#7cebd7"></i>当前正在发生的环节（LIVE 内嵌时实时联动）</span>
+          <span><i class="lg-line" style="color:#7cebd7"></i>主意识循环</span>
+          <span><i class="lg-line" style="color:#b7a6ff"></i>记忆 / 梦境联想</span>
+          <span><i class="lg-line" style="color:#f6c978"></i>躯体标记与调制</span>
+        </div>
+        <span id="cogModeHint">按项目真实 StreamCortex 循环绘制（非 LangGraph 框架依赖）</span>
+      </div>
+      <div class="canvas-scroll">
+        <svg id="cogSvg" viewBox="0 0 1440 756" role="img" aria-label="NLB 数字生命认知循环状态图">
+          <defs>
+            <marker id="c-arr-teal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse">
+              <path d="M0,1 L9,5 L0,9 Z" fill="#7cebd7"></path>
+            </marker>
+            <marker id="c-arr-violet" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse">
+              <path d="M0,1 L9,5 L0,9 Z" fill="#b7a6ff"></path>
+            </marker>
+            <marker id="c-arr-gold" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse">
+              <path d="M0,1 L9,5 L0,9 Z" fill="#f6c978"></path>
+            </marker>
+            <marker id="c-arr-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse">
+              <path d="M0,1 L9,5 L0,9 Z" fill="#8cc2ff"></path>
+            </marker>
+          </defs>
+          <g id="cogBands"></g>
+          <g id="cogEdges"></g>
+          <g id="cogLabels"></g>
+          <g id="cogNodes"></g>
+          <g id="cogLiveBox"></g>
+        </svg>
+      </div>
+      <div class="canvas-hint">屏幕较窄：可左右滑动查看完整认知循环。</div>
+    </div>
+  </section>
+
+  <!-- ===== 视图三：大白话与背景 ===== -->
+  <section id="view-guide" role="tabpanel" aria-labelledby="tab-guide" hidden>
+    <div class="guide">
+      <div class="guide-hero">
+        <div class="eyebrow">写给第一次接触这个项目的人</div>
+        <h2>一句话：她不是“你问一句才答一句”的聊天框，而是一个有身体感觉、有情绪、有记忆、没人说话时也会自己思考的数字生命。</h2>
+        <p>普通 AI 像失忆的客服：窗口一关就什么都没发生，你不发消息它就不存在。这个项目把大语言模型放进一个持续运行的“身体”里——有电量、温度、内稳态、情绪回路、长期记忆和做梦机制；你的语气、她的电量、此刻的归属感和孤独感，都会改变她接下来想什么、说什么。</p>
+      </div>
+
+      <div class="guide-grid">
+        <div class="g-card">
+          <h3><span class="num">背景 01</span>为什么要做这个项目？</h3>
+          <p>作者想探索的不是“更会答题的机器人”，而是<strong>“被动问答 → 主动存在”</strong>：当一个 AI 有生存（电量）、完整（安全）、归属（陪伴）、胜任（掌控感）、探索（好奇心）五种需求时，它会不会表现出接近生命的行为？</p>
+          <p>理论灵感来自三门真实学说：潘克塞普的情感神经科学（大脑里有先天的情绪回路）、达马西奥的躯体标记假说（身体感受参与决策）、马斯洛需求层次（先顾生存和安全，再谈探索和社交）。</p>
+        </div>
+        <div class="g-card">
+          <h3><span class="num">背景 02</span>界面为什么长现在这样？</h3>
+          <p>早期界面放过一个 3D 人物立绘和几张简单数字卡，但“像人”的立绘反而掩盖了真正重要的东西：<strong>她脑子里正在发生什么</strong>。</p>
+          <p>现在主界面改成：左侧是实时放电的 <b>3D 脑网络</b>（约 1,156 个神经元）、身体指标和被她记住的事；右侧上方是<b>她没说出声的心声</b>（内部独白），下方<b>只保留当前这一轮对话</b>——不刷屏、不堆历史。</p>
+        </div>
+        <div class="g-card">
+          <h3><span class="num">背景 03</span>根目录里为什么有两个项目？</h3>
+          <p>本机 <span class="inline-code">D:\WangyiGer\NLB</span> 下有<b>两条独立的代码线</b>，它们共享“数字生命”理念，但<strong>不是同一个程序互相调用</strong>：</p>
+          <ul>
+            <li><b>digital-life-lab / animat-agent</b>（本项目架构图主角）：带 3D 脑网络、语音对话、情绪和记忆的 Python 数字生命，网页端口 <b>8090</b>，桌面快捷方式「数字生命」对应它。</li>
+            <li><b>digital-life-core</b>：用 TypeScript 写的 DSH 插件内核，侧重“三激素内分泌（多巴胺/皮质醇/血清素）+ 安全审批 + 器官宿主”，对应「生命体征面板」和 <span class="inline-code">启动数字生命.cmd</span>。</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="g-card">
+        <h3>把她的身体想成一个人：技术名词对照表</h3>
+        <table class="analogy-table">
+          <thead><tr><th>身体部位（大白话）</th><th>项目里的真实模块</th><th>它在干什么</th></tr></thead>
+          <tbody>
+            <tr><td>皮肤、耳朵、电量感受</td><td><code>bot_simulator</code> / <code>env_simulator</code> / <code>perception.py</code></td><td>不断产生电量、温度、倾角和环境信号；危险信号能走“反射弧”绕过慢思考立即反应。</td></tr>
+            <tr><td>神经信号传递</td><td>MQTT（端口 1883）+ Redis（端口 6379）</td><td>MQTT 像神经突触，负责把消息发给各个部分；Redis 像短期黑板，存当前稳态数值。</td></tr>
+            <tr><td>情绪本能与内分泌</td><td><code>homeostasis.py</code>（内稳态引擎）</td><td>把身体数值换算成 5 种需求缺口，合成主导/次导情绪（如焦虑、探索、关怀、恐惧），形成“躯体标记”。</td></tr>
+            <tr><td>注意力倾向</td><td><code>attention_modulator.py</code></td><td>不改大模型本身的参数，只调整思考时词语的权重：害怕时更容易想到危险词，开心时更容易想到玩耍词。</td></tr>
+            <tr><td>大脑皮层（在思考）</td><td><code>stream_cortex.py</code> + 云端大模型</td><td>持续生成内心独白和回应。当前本机配置的是云端 <span class="inline-code">sensenova-6.8-flash-lite</span>，空闲时约每 20 秒思考一次。</td></tr>
+            <tr><td>海马体与梦境</td><td><code>vector_memory.py</code> / <code>memory_themes.py</code> / <code>dream_replay.py</code></td><td>重要对话存进本地 SQLite 向量库；每 30 分钟整理成最多 4 个长期主题；连续 10 分钟没人说话会回放旧记忆“做梦”。</td></tr>
+            <tr><td>嘴巴把门的人</td><td><code>nervous.py</code> / <code>action.py</code> 门控</td><td>不是所有想法都说出口：大部分留在心里（变成“心声”），少数变成对你说的话或动作。</td></tr>
+            <tr><td>脸、嘴巴和耳朵</td><td><code>server.py</code> / <code>voice.py</code> / LIVE 网页</td><td>把她的状态通过 WebSocket 实时推到网页；你说语音时用本地 SenseVoice 离线转文字，她回答时用 Edge TTS 朗读。</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="guide-grid two">
+        <div class="g-card">
+          <h3>怎么启动、怎么和她相处？</h3>
+          <ol>
+            <li><b>最简单</b>：双击桌面快捷方式「数字生命」，它会自动检查并启动后台服务，然后打开浏览器页面。</li>
+            <li><b>手动启动</b>：在 PowerShell 运行 <span class="inline-code">D:\WangyiGer\NLB\digital-life-lab\_devstack\lifecycle.ps1 start</span>，再访问 <span class="inline-code">http://127.0.0.1:8090</span>。</li>
+            <li><b>和她说话</b>：底部输入框打字点发送，或点麦克风直接说话（第一次点击是浏览器允许的权限动作）。打开「朗读」她会出声。</li>
+            <li><b>看原理</b>：页面右上角「技术架构」打开本图；「内在机制」看自我意识与数字激素如何流转。</li>
+            <li><b>自动省电</b>：当你把 LIVE 页面全部关掉、超过 15 秒没有页面连着，后台会自动停止整套进程，避免空转占内存。重新打开快捷方式就会再唤醒。</li>
+          </ol>
+        </div>
+        <div class="g-card">
+          <h3>这些现象正常吗？（常见疑问）</h3>
+          <ul>
+            <li><b>“为什么她老说电量在乱跳、有点焦虑？”</b><br/>因为本机没接真实机器人硬件，跑的是模拟传感器脚本，电量会在低位和高位之间来回跳。她把这件事当真事感知，所以产生焦虑并记住了“充电器与电量”。这是模拟器现象，不是代码坏了。</li>
+            <li><b>“为什么上面有一段话，下面她才回我？”</b><br/>上方「心声」是她的内部自言自语（没决定说出口的想法），下方气泡才是她真正对你说的话。</li>
+            <li><b>“她会乱动我的电脑吗？”</b><br/>当前配置 <span class="inline-code">ANIMAT_TOOLS=0</span>，电脑操作工具处于<b>关闭</b>状态。即使以后开启，关闭软件、派活等操作也必须你在页面点「允许」，默认不截屏、不移动鼠标、不抢前台。</li>
+          </ul>
+          <div class="warn">本机健康提醒：C 盘目前只剩约 2 GB 可用空间，分页文件又在 C 盘。当其它本地大模型（如 Ollama 32K 上下文）同时运行时，可能把内存提交额度吃光。项目已给启动脚本加了 OpenBLAS 线程与遥测保护，但建议平时给 C 盘留出 10 GB 以上空间。</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== 底部：步骤演示 + 节点详情（技术两图共用） ===== -->
+  <div id="detailSection" class="below-grid">
+    <div class="card-box">
+      <h3>沿着真实链路走一遍 <span class="tag" id="flowCounter">手动浏览</span></h3>
+      <div id="stepsRow" class="steps-row"></div>
+      <p id="stepTitle" class="step-title"></p>
+      <p id="stepDesc" class="step-desc"></p>
+      <div class="step-product" id="stepProduct"></div>
+    </div>
+    <div class="card-box">
+      <h3>节点详情 <span class="tag" id="detailKind">点击上方任意节点</span></h3>
+      <div id="detailBody">
+        <p class="detail-plain">选择一个节点后，这里会显示它的白话解释、输入与输出产物、对应源码文件以及当前运行状态。</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  "use strict";
+  const NS = "http://www.w3.org/2000/svg";
+  const $ = (id) => document.getElementById(id);
+  const COLORS = {
+    teal: "#7cebd7", blue: "#8cc2ff", violet: "#b7a6ff",
+    gold: "#f6c978", green: "#93e6a8", rose: "#f3a7bf", gray: "#8aa1b8",
+  };
+
+  function el(tag, attrs = {}, text = "") {
+    const n = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v));
+    if (text) n.textContent = text;
+    return n;
+  }
+
+  // ───────────────────────────── 运行拓扑数据 ─────────────────────────────
+  // 每个节点：x,y,w,h,badge,color,badgeBg,title,file,lines[],plain,input,output,run
+  const TOPO_NODES = [
+    {
+      id: "sensor", col: 0, x: 26, y: 92, w: 198, h: 128,
+      badge: "进程 ×2 运行中", color: "teal",
+      title: "身体与环境模拟器", file: "bot_simulator · env_simulator",
+      lines: ["电量 · 温度 · 倾角 · 环境", "产物：原始传感器读数"],
+      plain: "本机没接实体机器人硬件，这两个 Python 进程假装成“她的身体”和“房间环境”，持续往消息总线发数据。",
+      input: "内置模拟脚本参数（无真实硬件）", output: "MQTT 上的电量、温度、倾角、空间状态",
+      run: "launch_module.py 拉起 animat.simulators.bot_simulator / env_simulator",
+    },
+    {
+      id: "user", col: 0, x: 26, y: 244, w: 198, h: 126,
+      badge: "外部输入", color: "blue",
+      title: "你：说话或打字", file: "浏览器麦克风 / 底部输入框",
+      lines: ["语音录音 WAV / 键盘文字", "也支持连续对话与打断"],
+      plain: "你通过网页底部的麦克风或输入框跟她交流。连续对话开启时，她说完会自动接着听你说话。",
+      input: "你的声音（16kHz WAV）或文字", output: "识别后的文字 / 通过 WebSocket 发给她的话",
+      run: "LIVE 页面 app.js 采集并发送",
+    },
+    {
+      id: "peer", col: 0, x: 26, y: 394, w: 198, h: 126,
+      badge: "可选 · 隔离权限", color: "violet",
+      title: "附近同伴（可选）", file: "peer_link.py",
+      lines: ["交换在场 / 发言 / 情绪", "只进想法，不给控制权限"],
+      plain: "如果附近有另一个 Animat 实例，它们能通过 MQTT 互相感知。对方说什么只会作为社交背景进入她的思考，不能指挥她的动作或电脑。",
+      input: "MQTT 上其他同伴的 presence / speech / emotion", output: "进入下一轮自发思维的社交上下文",
+      run: "animat 进程内 PeerLink（本机当前单实例）",
+    },
+
+    {
+      id: "mqtt", col: 1, x: 264, y: 92, w: 198, h: 128,
+      badge: "进程 devstack 运行中", color: "teal",
+      title: "MQTT 神经总线", file: "amqtt · 127.0.0.1:1883",
+      lines: ["订阅主题 animat/#", "产物：跨进程消息分发"],
+      plain: "像神经系统里的突触递质：身体、大脑、网页服务互不在一个进程里，所有消息都通过这条总线互相传递。",
+      input: "各模块发布的 JSON 消息（thought / speech / emotion / body 等）", output: "按主题推送给订阅者（如 server.py 订阅 animat/#）",
+      run: "D:\\WangyiGer\\NLB\\digital-life-lab\\_devstack\\run.py",
+    },
+    {
+      id: "perception", col: 1, x: 264, y: 244, w: 198, h: 126,
+      badge: "animat 内核模块", color: "blue",
+      title: "感知层与反射弧", file: "perception.py · sensor_window.py",
+      lines: ["原始信号 → 心理感受", "危险反射可绕过大模型"],
+      plain: "把冰冷的数字（比如电量突然掉到 5%）翻译成她能“感觉到”的事。突发危险走反射弧快速响应，不用等大模型慢慢想。",
+      input: "传感器时间窗口、身体/环境 MQTT 消息", output: "Feeling 感受信号（如 recharging、danger）",
+      run: "animat 进程内 PerceptionLayer",
+    },
+    {
+      id: "redis", col: 1, x: 264, y: 394, w: 198, h: 126,
+      badge: "Memurai 运行中", color: "green",
+      title: "Redis 共享状态", file: "127.0.0.1:6379",
+      lines: ["键 animat:homeostasis", "产物：网页可读的稳态值"],
+      plain: "一块共享小黑板。稳态引擎把 5 项指标写在这里，网页服务每秒读一次，推到页面上的五张稳态卡。",
+      input: "内稳态引擎写入的哈希值", output: "server.py 每秒 hgetall('animat:homeostasis')",
+      run: "系统服务 Memurai（非 Docker）",
+    },
+
+    {
+      id: "homeostasis", col: 2, x: 502, y: 92, w: 198, h: 128,
+      badge: "边缘系统 · 核心", color: "gold",
+      title: "内稳态与情绪引擎", file: "homeostasis.py",
+      lines: ["生存/完整/归属/胜任/探索", "产物：主导情绪 + 躯体标记"],
+      plain: "她的“本能与内分泌系统”。根据五项需求的满足程度合成情绪（焦虑、恐惧、探索、关怀、玩耍等），再把情绪变成影响思考的“躯体标记”。",
+      input: "感知层感受信号、身体电量与温度、代谢节律", output: "五维稳态值、主导/次导情绪、躯体标记 Prompt",
+      run: "animat 进程内 HomeostasisEngine",
+    },
+    {
+      id: "attention", col: 2, x: 502, y: 244, w: 198, h: 126,
+      badge: "调制器 · 不改权重", color: "blue",
+      title: "注意力调制", file: "attention_modulator.py",
+      lines: ["语义 token 加 logit 偏向", "害怕时更易想到危险词"],
+      plain: "不修改大模型内部参数，只在生成文字时给某些词“推一把”或“压一下”，让情绪真正改变她说话的用词倾向。",
+      input: "当前主导情绪、5 个注意力回路语义种子词", output: "词表 logit 偏置（作用回意识流生成）",
+      run: "animat 进程内 AttentionModulator（约 155 个语义种子 token）",
+    },
+    {
+      id: "metabolic", col: 2, x: 502, y: 394, w: 198, h: 126,
+      badge: "内部节律", color: "blue",
+      title: "代谢与在场感", file: "metabolic_state.py · presence.py",
+      lines: ["精力/唤醒度随时间变化", "检测你是否还在场"],
+      plain: "让她的状态随时间自然流动，而不是永远定格在一个情绪值；同时感知你离开了多久、附近有没有同伴。",
+      input: "时间流逝、稳态变化、桌面/在场上下文", output: "精力与唤醒状态、presence 在场信息",
+      run: "animat 进程内循环（在场感约每 20 秒轮询）",
+    },
+
+    {
+      id: "cortex", col: 3, x: 740, y: 92, w: 198, h: 128,
+      badge: "持续运行 · 云端 LLM", color: "teal",
+      title: "StreamCortex 意识流", file: "stream_cortex.py",
+      lines: ["模型 sensenova-6.8-flash-lite", "产物：内心独白 / 回应文本"],
+      plain: "她的大脑皮层。把当下的身体情绪、你的输入、召回的记忆和长期主题拼在一起交给大模型，持续不断地思考——没人跟她说话时她也在想。",
+      input: "情绪躯体标记、记忆召回、对话历史、同伴背景", output: "thought 消息（utterance_type 区分自发/回应）",
+      run: "当前 ANIMAT_LLM_BACKEND=cloud，OPENAI 兼容接口 sensenova.cn",
+    },
+    {
+      id: "memory", col: 3, x: 740, y: 244, w: 198, h: 126,
+      badge: "持久化 · 本地文件", color: "violet",
+      title: "长期向量记忆", file: "vector_memory.py · SQLite",
+      lines: ["离线 512 维 Hash 向量", "产物：按情绪/时间召回旧事"],
+      plain: "她的长期记忆本。重要对话和经历存进本地 SQLite 文件；回忆时不只看字面像不像，还看当时的情绪强度和时间远近。",
+      input: "对话与重要体验文本", output: "语义相关记忆列表；写回 access_count / 新记忆",
+      run: "data/vector_memory.sqlite3（HashEmbedder 离线，无需联网 embedding）",
+    },
+    {
+      id: "dream", col: 3, x: 740, y: 394, w: 198, h: 126,
+      badge: "每 30 分钟 / 空闲做梦", color: "violet",
+      title: "主题整理与梦境", file: "memory_themes.py · dream_replay.py",
+      lines: ["≤4 个长期主题 · 空闲回放", "产物：主题摘要 / 梦的联想"],
+      plain: "每半小时把零散记忆归类成几个大主题。连续 10 分钟没人跟她说话时会“做梦”：翻出几件情绪很深但很久没想起的旧事，给记忆加温。",
+      input: "长期记忆库中的旧片段（梦境默认冷却 30 分钟）", output: "长期主题、梦境日志 data/dream_journal.jsonl",
+      run: "animat 进程内定时任务；网页左下角卡片读取展示",
+    },
+
+    {
+      id: "gate", col: 4, x: 978, y: 92, w: 198, h: 128,
+      badge: "内部神经分发", color: "teal",
+      title: "神经分发与表达门控", file: "nervous.py · action.py",
+      lines: ["决定说出口还是留心里", "产物：speech / 动作 / 日志"],
+      plain: "不是所有脑内想法都会变成说出口的话。门控决定哪些变成对你说的回应、哪些只在心里流过，并把结果发回 MQTT 总线。",
+      input: "StreamCortex 输出的思维与意图", output: "MQTT 上的 thought / speech / emotion / motor 消息",
+      run: "animat 进程内内部事件总线与 Action 执行层",
+    },
+    {
+      id: "tools", col: 4, x: 978, y: 244, w: 198, h: 126,
+      badge: "当前关闭 ANIMAT_TOOLS=0", color: "gray", dashed: true,
+      title: "电脑软件工具", file: "tools/ · pc.py · desktop_ui.py",
+      lines: ["8 个白名单软件等工具", "开启后仍需你点确认"],
+      plain: "代码里具备打开/关闭白名单软件、给桌面助手派活的能力，但当前 .env 设置了 ANIMAT_TOOLS=0，所以没有启用。",
+      input: "她的动作意图 + 页面上的用户确认", output: "软件操作结果卡片（pc_result）",
+      run: "当前实例未启用；开启后默认不截屏、不动鼠标、不抢前台",
+    },
+    {
+      id: "bridge", col: 4, x: 978, y: 394, w: 198, h: 126,
+      badge: "进程 live 运行中", color: "teal",
+      title: "LIVE 网页桥接服务", file: "server.py · aiohttp · :8090",
+      lines: ["订阅 MQTT + 每秒读 Redis", "产物：/ws 实时推送与 API"],
+      plain: "网页听不懂 MQTT，所以由这个 Python 小服务当翻译官：把总线和 Redis 里的数据转成 WebSocket 推给浏览器，也代收你说的话发回总线。",
+      input: "MQTT animat/#、Redis animat:homeostasis、浏览器 WS 消息", output: "WebSocket /ws、HTTP 记忆/语音 API",
+      run: "_devstack/launch_live.py → webui/live/server.py（仅监听 127.0.0.1）",
+    },
+
+    {
+      id: "brain3d", col: 5, x: 1216, y: 92, w: 198, h: 128,
+      badge: "左栏主视觉 · 运行中", color: "teal",
+      title: "3D 神经基质", file: "neural.html · Three.js",
+      lines: ["1,156 神经元 / 2,110 突触", "产物：实时 3D 脑网络画面"],
+      plain: "左边那个会发光的 3D 大脑。里面的神经元连接随实时数据放电，脑区标签（如杏仁核）跟着活跃程度亮起。",
+      input: "WebSocket /ws 与 Redis 神经状态", output: "Three.js WebGL 3D 渲染画面",
+      run: "页面通过 iframe 嵌入 neural.html（静态 HTML 已改 no-cache）",
+    },
+    {
+      id: "dialogueUI", col: 5, x: 1216, y: 244, w: 198, h: 126,
+      badge: "右栏 · 只保留这一轮", color: "teal",
+      title: "心声 + 当前对话", file: "index.html · app.js",
+      lines: ["上方：未出口的心声", "下方：这一轮你问 / 她答"],
+      plain: "右侧界面严格分两层：上方实时显示她正在脑子里想的话和当前状态，下方只放你最近一句和她这一轮的回答，不再堆历史流水。",
+      input: "thought（自发独白）与 thought(response) / speech / user_said", output: "DOM 气泡与状态灯渲染",
+      run: "app.js 事件驱动渲染（保留 NLB_LIVE 全局状态）",
+    },
+    {
+      id: "voiceUI", col: 5, x: 1216, y: 394, w: 198, h: 126,
+      badge: "本地 ASR + 在线 TTS", color: "blue",
+      title: "语音识别与朗读", file: "voice.py · SenseVoice",
+      lines: ["本地离线 ASR · Edge TTS", "8 音色 · 断网回退本机语音"],
+      plain: "你的麦克风录音发到 /api/asr，用本地 SenseVoice 模型离线转成文字（识别在本地跑，不上传云端）；她的回答用 Edge TTS 合成语音播放。",
+      input: "POST /api/asr 的 WAV 音频；GET /api/tts 的文本与音色", output: "识别文本 / 朗读 MP3（失败时浏览器本地语音兜底）",
+      run: "SenseVoiceSmall int8 ONNX（sherpa-onnx）+ edge-tts",
+    },
+  ];
+
+  // edges: from id → to id, path d, color, marker, dashed, label?, labelPos?
+  const TOPO_EDGES = [
+    { id: "e-sensor-mqtt", d: "M224,156 C244,156 244,156 264,156", color: "teal", marker: "arr-teal", badge: "1", bx: 244, by: 156 },
+    { id: "e-peer-mqtt", d: "M224,454 L250,454 L250,196 L264,196", color: "violet", marker: "arr-violet", dashed: true },
+    { id: "e-mqtt-per", d: "M363,220 L363,244", color: "blue", marker: "arr-blue" },
+    { id: "e-per-home", d: "M462,292 C494,292 490,196 502,196", color: "blue", marker: "arr-blue", badge: "2", bx: 488, by: 246 },
+    { id: "e-home-redis", d: "M502,206 L468,206 L468,456 L462,456", color: "green", marker: "arr-green", dashed: true },
+    { id: "e-home-att", d: "M601,220 L601,244", color: "gold", marker: "arr-gold" },
+    { id: "e-att-cortex", d: "M700,300 C730,300 728,196 740,196", color: "gold", marker: "arr-gold" },
+    { id: "e-met-att", d: "M601,394 L601,370", color: "blue", marker: "arr-blue", dashed: true },
+    { id: "e-home-cortex", d: "M700,156 L740,156", color: "gold", marker: "arr-gold", badge: "3", bx: 720, by: 156 },
+    { id: "e-cortex-mem-up", d: "M810,244 L810,220", color: "violet", marker: "arr-violet" },
+    { id: "e-cortex-mem-down", d: "M870,220 L870,244", color: "violet", marker: "arr-violet" },
+    { id: "e-mem-dream", d: "M839,370 L839,394", color: "violet", marker: "arr-violet" },
+    { id: "e-cortex-gate", d: "M938,156 L978,156", color: "teal", marker: "arr-teal", badge: "4", bx: 958, by: 156 },
+    { id: "e-gate-tools", d: "M1060,220 L1060,244", color: "gray", marker: "arr-blue", dashed: true },
+    { id: "e-gate-mqtt-bus", d: "M1088,92 L1088,64 L396,64 L396,92", color: "teal", marker: "arr-teal", flow: true, label: "思维 / 回应 / 情绪发回 MQTT 总线", lx: 742, ly: 64 },
+    { id: "e-redis-bridge", d: "M340,518 L340,562 L1032,562 L1032,518", color: "green", marker: "arr-green", label: "每秒读取稳态 Redis → 网页状态卡", lx: 680, ly: 556 },
+    { id: "e-mqtt-bridge", d: "M236,210 L236,606 L1070,606 L1070,518", color: "blue", marker: "arr-blue", flow: true, label: "MQTT 订阅 animat/# → 网页桥接（思维 / 回应 / 情绪 / 体征）", lx: 680, ly: 600 },
+    { id: "e-bridge-brain", d: "M1176,442 C1204,442 1198,152 1216,152", color: "teal", marker: "arr-teal" },
+    { id: "e-bridge-dialogue", d: "M1176,456 C1204,456 1200,307 1216,307", color: "teal", marker: "arr-teal" },
+    { id: "e-voice-bridge", d: "M1216,476 L1176,476", color: "blue", marker: "arr-blue" },
+    { id: "e-user-voice", d: "M26,307 L12,307 L12,656 L1315,656 L1315,518", color: "blue", marker: "arr-blue", label: "你的语音 / 文字：浏览器 → /api/asr 识别 与 WebSocket /ws 发送", lx: 680, ly: 650, userBus: true },
+  ];
+
+  const TOPO_BANDS = [
+    [26, "① 输入与身体感官"], [264, "② 消息总线与感知"],
+    [502, "③ 内稳态与注意力"], [740, "④ 持续意识与记忆"],
+    [978, "⑤ 门控输出与网页桥"], [1216, "⑥ 你看到的 LIVE 界面"],
+  ];
+
+  const TOPO_STEPS = [
+    {
+      title: "第 1 步 · 身体产生感觉", product: "产物：电量、温度、倾角、环境事件（MQTT 消息）",
+      desc: "模拟器持续把身体读数发进 MQTT 神经总线；感知层把它们翻译成“正在充电”“有点冷”“有点危险”等感受。",
+      node: "sensor", nodes: ["sensor", "mqtt", "perception"], edges: ["e-sensor-mqtt", "e-mqtt-per"],
+    },
+    {
+      title: "第 2 步 · 情绪本能被唤醒", product: "产物：5 项稳态值 + 主导情绪（如焦虑回路）+ 躯体标记；同时写入 Redis",
+      desc: "内稳态引擎计算五种需求缺口，合成主导与次导情绪；注意力调制器根据情绪给特定语义词加权重，同时把稳态值写进 Redis。",
+      node: "homeostasis", nodes: ["perception", "homeostasis", "attention", "metabolic", "redis"], edges: ["e-per-home", "e-home-att", "e-home-redis", "e-met-att"],
+    },
+    {
+      title: "第 3 步 · 记忆被唤醒，进入思考", product: "产物：召回的相关旧事 + 长期主题 / 梦境联想，作为大模型上下文",
+      desc: "意识流思考前，先从 SQLite 向量记忆里找出与当下处境和情绪相似的经历；空闲久了还有梦境回放送来旧记忆联想。",
+      node: "memory", nodes: ["memory", "dream", "cortex"], edges: ["e-cortex-mem-up", "e-cortex-mem-down", "e-mem-dream"],
+    },
+    {
+      title: "第 4 步 · 大模型生成内心想法", product: "产物：thought 消息（区分“自发内心独白”和“回应你”）",
+      desc: "StreamCortex 带着身体标记和记忆调用云端大模型 sensenova-6.8-flash-lite。注意力调制在词级别施加影响，所以她难过和开心时说话味道不同。",
+      node: "cortex", nodes: ["homeostasis", "attention", "cortex"], edges: ["e-home-cortex", "e-att-cortex", "e-cortex-mem-up"],
+    },
+    {
+      title: "第 5 步 · 门控决定说不说出口", product: "产物：说出口的话（speech / motor speak）或只留在心里；结果发回 MQTT",
+      desc: "神经分发与表达门控筛选想法：大部分留作内部思绪，少部分变成对你说的话并发回 MQTT 总线（电脑工具当前 ANIMAT_TOOLS=0 关闭）。",
+      node: "gate", nodes: ["cortex", "gate", "tools", "mqtt"], edges: ["e-cortex-gate", "e-gate-tools", "e-gate-mqtt-bus"],
+    },
+    {
+      title: "第 6 步 · 翻译成网页语言", product: "产物：WebSocket /ws JSON 推送、Redis 稳态轮询广播",
+      desc: "LIVE 服务 server.py 订阅 MQTT 全部 animat/# 主题，并每秒读取 Redis 稳态，把发生的一切实时推给浏览器；全关页面 15 秒后会自动休眠后台。",
+      node: "bridge", nodes: ["mqtt", "redis", "bridge"], edges: ["e-mqtt-bridge", "e-redis-bridge"],
+    },
+    {
+      title: "第 7 步 · 你看见她、听见她", product: "产物：左栏 3D 脑网络与记忆、右栏心声与当前对话、TTS 语音朗读",
+      desc: "左侧 3D 大脑同步放电，右栏上方显示她没出口的心声、下方显示这一轮对话；打开朗读后 voice.py 把文字合成语音。",
+      node: "dialogueUI", nodes: ["bridge", "brain3d", "dialogueUI", "voiceUI"], edges: ["e-bridge-brain", "e-bridge-dialogue", "e-voice-bridge"],
+    },
+  ];
+
+  // ───────────────────────────── 认知循环数据 ─────────────────────────────
+  const COG_NODES = [
+    { id: "c-perceive", x: 36, y: 244, w: 192, h: 124, badge: "感觉输入", color: "blue", title: "感知与身体信号", file: "perception.py", lines: ["传感器 + 你的输入", "产物：感受信号"], plain: "感官输入与她的外部输入先经过感知层；紧急反射不等待大模型。", output: "Feeling 感受与原始传感器窗口" },
+    { id: "c-home", x: 268, y: 244, w: 200, h: 124, badge: "本能评估", color: "gold", title: "稳态与情绪合成", file: "homeostasis.py", lines: ["五维需求缺口", "产物：情绪 + 躯体标记"], plain: "把身体偏差换算成情绪回路强弱，形成躯体标记。", output: "主导/次导情绪、稳态向量" },
+    { id: "c-att", x: 585, y: 64, w: 210, h: 118, badge: "上行/下行调制", color: "gold", title: "注意力调制回路", file: "attention_modulator.py", lines: ["5 个注意力回路", "产物：logit bias"], plain: "在皮层生成文字时对词元施加偏向，情绪因此改变联想方向。", output: "token 权重偏移" },
+    { id: "c-cortex", x: 572, y: 234, w: 236, h: 142, badge: "新皮层 · 持续思考", color: "teal", title: "StreamCortex 意识流", file: "stream_cortex.py", lines: ["LLM 不随对话关闭", "产物：思维、意图、回应"], plain: "持续运行的意识流核心：把躯体标记、记忆、上下文一起推理，循环往复。", output: "内部思维（thought）与对话候选" },
+    { id: "c-gate", x: 872, y: 234, w: 206, h: 142, badge: "行为选择", color: "teal", title: "表达门控与行动", file: "action.py · thought.py", lines: ["筛选可表达的想法", "产物：说话 or 内思"], plain: "决定哪些念头说出口、哪些只记入思考日志，或触发动作/工具意图。", output: "speech 回应 / ThoughtJournal / 动作意图" },
+    { id: "c-express", x: 1152, y: 114, w: 240, h: 118, badge: "对外表达", color: "teal", title: "说出口（语音/文字）", file: "motor(speak) → voice.py", lines: ["推送给网页并朗读", "产物：你听到的回应"], plain: "她真正对你说的话：推到右栏“当前对话”，并按设置朗读。", output: "LIVE 对话气泡 + TTS 语音" },
+    { id: "c-journal", x: 1152, y: 288, w: 240, h: 118, badge: "内部保留", color: "blue", title: "留在心里（心声）", file: "ThoughtJournal / 自发思维", lines: ["不占用对话气泡", "产物：未出口的心声"], plain: "大部分自发想法不变成对话，而是留在心声层，你可以在上方的“心声”卡片里看到。", output: "LIVE 心声卡实时文本" },
+    { id: "c-memory", x: 572, y: 472, w: 236, h: 124, badge: "海马体 · 读写", color: "violet", title: "长期记忆读写", file: "vector_memory.py · SQLite", lines: ["体验编码 → 向量库", "产物：召回相似经历"], plain: "发声与重要体验写入记忆；下一轮思考又会召回与当下情绪/语义匹配的记忆，构成闭环。", output: "记忆片段、access_count 更新" },
+    { id: "c-dream", x: 276, y: 472, w: 236, h: 124, badge: "空闲联想", color: "violet", title: "梦境与长期主题", file: "dream_replay.py · memory_themes.py", lines: ["久未访问的高情感记忆", "产物：联想与主题摘要"], plain: "空闲 ≥10 分钟回放 2–5 条旧记忆并提升其权重，把“这不是刚发生”的联想注入下一轮思维。", output: "梦境联想、长期主题（≤4 个）" },
+    { id: "c-peer", x: 36, y: 472, w: 192, h: 124, badge: "社交背景", color: "blue", title: "同伴与你在场", file: "peer_link.py · presence.py", lines: ["MQTT 同伴广播", "产物：社交上下文背景"], plain: "附近同伴的发言与你的在场状态作为社交背景影响自发思维，但不会变成远程控制指令。", output: "社交上下文标记" },
+  ];
+
+  const COG_EDGES = [
+    { id: "ce1", d: "M228,306 L268,306", color: "teal", marker: "c-arr-teal" },
+    { id: "ce2", d: "M468,304 L572,304", color: "gold", marker: "c-arr-gold", label: "躯体标记", lx: 520, ly: 284 },
+    { id: "ce3", d: "M420,244 L420,123 L585,123", color: "gold", marker: "c-arr-gold", label: "情绪信号", lx: 502, ly: 123 },
+    { id: "ce4", d: "M690,182 L690,234", color: "gold", marker: "c-arr-gold", label: "logit bias", lx: 752, ly: 208 },
+    { id: "ce5", d: "M808,305 L872,305", color: "teal", marker: "c-arr-teal" },
+    { id: "ce6", d: "M1078,276 L1152,182", color: "teal", marker: "c-arr-teal", label: "说出口", lx: 1115, ly: 212 },
+    { id: "ce7", d: "M1078,334 L1152,346", color: "blue", marker: "c-arr-blue", label: "留心里", lx: 1115, ly: 368 },
+    { id: "ce8", d: "M1392,173 L1418,173 L1418,614 L668,614 L668,596", color: "violet", marker: "c-arr-violet", label: "说出口的体验写回长期记忆", lx: 1050, ly: 609 },
+    { id: "ce9", d: "M1392,347 L1406,347 L1406,602 L742,602 L742,596", color: "violet", marker: "c-arr-violet", dashed: true },
+    { id: "ce10", d: "M572,534 L512,534", color: "violet", marker: "c-arr-violet" },
+    { id: "ce11", d: "M480,472 C470,392 530,360 572,354", color: "violet", marker: "c-arr-violet", label: "梦境联想", lx: 524, ly: 450 },
+    { id: "ce12", d: "M646,472 L646,376", color: "violet", marker: "c-arr-violet", label: "召回", lx: 612, ly: 430 },
+    { id: "ce12b", d: "M742,376 L742,472", color: "violet", marker: "c-arr-violet", label: "写入", lx: 776, ly: 430 },
+    { id: "ce14", d: "M110,472 L110,424 C110,404 560,404 568,344", color: "blue", marker: "c-arr-blue", dashed: true, label: "社交背景", lx: 296, ly: 418 },
+  ];
+
+  const COG_STEPS = [
+    { title: "循环 A · 感知 → 稳态", product: "产物：感受信号与五维稳态偏差", desc: "外部信号进入感知层，内稳态引擎算出身体哪里不舒服、想要什么。", node: "c-perceive", nodes: ["c-perceive", "c-home"], edges: ["ce1"] },
+    { title: "循环 B · 躯体标记 → 调制 → 皮层", product: "产物：带情绪色彩的思考上下文与 logit 偏向", desc: "情绪通过“躯体标记 Prompt”和“注意力词权重偏移”两条通路影响 StreamCortex，而不改动大模型权重。", node: "c-cortex", nodes: ["c-home", "c-att", "c-cortex"], edges: ["ce2", "ce3", "ce4"] },
+    { title: "循环 C · 记忆与梦境持续供料", product: "产物：语义召回记忆、梦境联想、长期主题与社交背景", desc: "长期记忆召回、空闲梦境联想和同伴社交背景不断汇入思考上下文，让她不只活在当下这一句。", node: "c-memory", nodes: ["c-memory", "c-dream", "c-peer", "c-cortex"], edges: ["ce10", "ce11", "ce12", "ce12b", "ce14"] },
+    { title: "循环 D · 门控分流：说出口 or 留心里", product: "产物：当前对话回应（约少数）与心声/思考日志（大多数）", desc: "门控把候选想法分流：适合表达的走 speech 到右栏对话并朗读；其余的留在心声卡片里。", node: "c-gate", nodes: ["c-cortex", "c-gate", "c-express", "c-journal"], edges: ["ce5", "ce6", "ce7"] },
+    { title: "循环 E · 表达回流成新记忆，进入下一轮", product: "产物：更新的记忆权重与新输入触发的下一轮思考", desc: "说出去的话和经历会写回长期记忆；记忆又改变下一次思考——这就是她“连续存在”的闭环。", node: "c-express", nodes: ["c-express", "c-journal", "c-memory", "c-cortex"], edges: ["ce8", "ce9"] },
+  ];
+
+  // ───────────────────────────── 渲染函数 ─────────────────────────────
+  const state = {
+    tab: "topo",
+    selected: null,
+    playing: false,
+    playTimer: null,
+    stepIndex: 0,
+    live: null,
+  };
+
+  function roundedPath(d) { return d; }
+
+  function drawEdges(gEdges, gLabels, edges, prefix) {
+    gEdges.innerHTML = "";
+    gLabels.innerHTML = "";
+    for (const e of edges) {
+      const color = COLORS[e.color] || COLORS.teal;
+      const p = el("path", {
+        d: e.d, fill: "none", stroke: color, "stroke-width": 1.8,
+        "stroke-opacity": e.dashed ? 0.5 : 0.78,
+        "stroke-linecap": "round", "stroke-linejoin": "round",
+        "marker-end": `url(#${e.marker})`,
+        class: `edge ${e.flow ? "flow-dash" : ""}`,
+        "data-edge": e.id,
+      });
+      if (e.dashed) p.setAttribute("stroke-dasharray", "5 5");
+      gEdges.appendChild(p);
+
+      if (e.badge && typeof e.bx === "number") {
+        const g = el("g", { "data-badge-for": e.id });
+        g.appendChild(el("circle", { cx: e.bx, cy: e.by, r: 10, fill: "#091524", stroke: color, "stroke-width": 1.4 }));
+        g.appendChild(el("text", { x: e.bx, y: e.by + 3.8, "text-anchor": "middle", fill: color, "font-size": 11, "font-weight": 700 }, e.badge));
+        gLabels.appendChild(g);
+      } else if (e.badge) {
+        const m = e.d.match(/M([\d.]+),([\d.]+)\s+L([\d.]+),([\d.]+)/);
+        const bx = m ? (Number(m[1]) + Number(m[3])) / 2 : 0;
+        const by = m ? (Number(m[2]) + Number(m[4])) / 2 : 0;
+        const g = el("g", { "data-badge-for": e.id });
+        g.appendChild(el("circle", { cx: bx, cy: by - 11, r: 9, fill: "#091524", stroke: color, "stroke-width": 1.2 }));
+        g.appendChild(el("text", { x: bx, y: by - 7.6, "text-anchor": "middle", fill: color, "font-size": 9.5, "font-weight": 700 }, e.badge));
+        gLabels.appendChild(g);
+      }
+      if (e.label && typeof e.lx === "number") {
+        const w = Math.max(90, e.label.length * 11.2 + 18);
+        const g = el("g", { "data-label-for": e.id });
+        g.appendChild(el("rect", {
+          x: e.lx - w / 2, y: e.ly - 10, width: w, height: 20, rx: 10,
+          fill: "#08111d", "fill-opacity": 0.95, stroke: color, "stroke-opacity": 0.26,
+        }));
+        g.appendChild(el("text", { x: e.lx, y: e.ly + 3.8, "text-anchor": "middle", fill: "#b8cddd", "font-size": 10.5 }, e.label));
+        gLabels.appendChild(g);
+      }
+    }
+  }
+
+  function drawNodes(gNodes, nodes, prefix, onSelect) {
+    gNodes.innerHTML = "";
+    for (const n of nodes) {
+      const color = COLORS[n.color] || COLORS.teal;
+      const g = el("g", {
+        class: "node", "data-node": n.id, tabindex: "0", role: "button",
+        "aria-label": `${n.title}：查看节点详情`,
+      });
+      const titleId = `${prefix}-${n.id}`;
+      g.appendChild(el("title", { id: `${titleId}-tip` }, `${n.title}（点击查看详情）`));
+
+      const cardAttrs = {
+        class: "card", x: n.x, y: n.y, width: n.w, height: n.h, rx: 14,
+        stroke: n.dashed ? "rgba(138,161,184,.5)" : undefined,
+      };
+      Object.keys(cardAttrs).forEach((k) => cardAttrs[k] === undefined && delete cardAttrs[k]);
+      g.appendChild(el("rect", cardAttrs));
+      if (n.dashed) {
+        g.querySelector("rect.card").setAttribute("stroke-dasharray", "6 4");
+        g.querySelector("rect.card").setAttribute("stroke", "rgba(138,161,184,.55)");
+      }
+      // 顶部色条
+      g.appendChild(el("rect", { x: n.x + 14, y: n.y, width: 44, height: 3, rx: 1.5, fill: color, opacity: 0.85 }));
+      // 徽标
+      const badgeW = Math.min(n.w - 24, n.badge.length * 10.2 + 20);
+      g.appendChild(el("rect", { x: n.x + 12, y: n.y + 10, width: badgeW, height: 19, rx: 9.5, fill: color, "fill-opacity": n.color === "gray" ? 0.12 : 0.1, stroke: color, "stroke-opacity": 0.32, "stroke-width": 0.8 }));
+      g.appendChild(el("text", { x: n.x + 21, y: n.y + 23.5, fill: color, "font-size": 9.8, "font-weight": 600 }, n.badge));
+      // 标题 / 文件 / 分隔线 / 内容
+      g.appendChild(el("text", { x: n.x + 12, y: n.y + 53, fill: "#f2f8ff", "font-size": 15, "font-weight": 700 }, n.title));
+      g.appendChild(el("text", { x: n.x + 12, y: n.y + 72, fill: "#8cc2ff", "font-size": n.file.length > 24 ? 9.6 : 10.4, "font-family": "Consolas, monospace" }, n.file));
+      g.appendChild(el("line", { x1: n.x + 12, x2: n.x + n.w - 12, y1: n.y + 82, y2: n.y + 82, stroke: "rgba(142,178,220,.12)", "stroke-width": 1 }));
+      n.lines.forEach((ln, i) => {
+        const isModel = ln.includes("sensenova-6.8-flash-lite");
+        g.appendChild(el("text", {
+          x: n.x + 12, y: n.y + 100 + i * 18,
+          fill: isModel ? "#a9d6ff" : i === 1 ? "#c3d9eb" : "#b9ccdd",
+          "font-size": isModel ? 10.2 : 11.5,
+          "font-family": isModel ? "Consolas, monospace" : "inherit",
+        }, ln));
+      });
+      // 状态小圆点（右上）
+      const dotColor = n.color === "gray" ? "#64748b" : "#7cebd7";
+      g.appendChild(el("circle", { cx: n.x + n.w - 16, cy: n.y + 20, r: 3.2, fill: dotColor }));
+
+      g.addEventListener("click", () => onSelect(n.id));
+      g.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); onSelect(n.id); }
+      });
+      gNodes.appendChild(g);
+    }
+  }
+
+  function drawNotes(gNotes) {
+    gNotes.innerHTML = "";
+    const boxes = [
+      { x: 26, title: "怎么读这张图", lines: ["箭头方向 = 真实数据流向；数字圆标 1–4 是主线思考链。", "顶部青线与底部蓝线是 MQTT 总线往返闭环；所有端口仅监听 127.0.0.1 本机回环。"], color: "teal" },
+      { x: 494, title: "本机真实运行参数", lines: ["Python 3.12 asyncio · MQTT amqtt :1883 · Redis Memurai :6379 · Web :8090", "云端模型 sensenova-6.8-flash-lite · 思考间隔约 20s · 本地 SenseVoice int8 离线识别"], color: "blue" },
+      { x: 962, title: "边界与诚实说明", lines: ["工具 ANIMAT_TOOLS=0 当前未启用（灰虚线）；开启后敏感操作仍需确认。", "根目录 digital-life-core 是另一套独立 TS 插件内核，不在本进程链内，未画假连线。"], color: "violet" },
+    ];
+    for (const b of boxes) {
+      gNotes.appendChild(el("rect", { x: b.x, y: 690, width: 452, height: 116, rx: 14, fill: "#0a1422", stroke: "rgba(142,178,220,.15)" }));
+      gNotes.appendChild(el("text", { x: b.x + 14, y: 714, fill: COLORS[b.color], "font-size": 12, "font-weight": 700 }, b.title));
+      b.lines.forEach((ln, i) => {
+        gNotes.appendChild(el("text", { x: b.x + 14, y: 738 + i * 23, fill: "#a7bfd4", "font-size": 11.2 }, ln));
+      });
+      gNotes.appendChild(el("text", { x: b.x + 14, y: 784, fill: "#6f879d", "font-size": 10.2 },
+        b.x === 26 ? "生命周期：最后一个 LIVE 页面关闭 15 秒后自动停止后台栈；打开页面/健康探测会取消休眠。"
+          : b.x === 494 ? "语音链路：麦克风 WAV → POST /api/asr → 文字进意识流 → GET /api/tts 合成 MP3 → 网页播放"
+          : "安全：HttpOnly 会话 Cookie + Origin 白名单保护 /ws；C 盘空间紧张建议留出 10GB 以上。"));
+    }
+  }
+
+  function drawCogLiveBox() {
+    const g = $("cogLiveBox");
+    g.innerHTML = "";
+    // 左上角外部新输入入口框（避免跨越节点）
+    g.appendChild(el("rect", { x: 36, y: 58, width: 316, height: 52, rx: 12, fill: "rgba(140,194,255,.07)", stroke: "rgba(140,194,255,.36)" }));
+    g.appendChild(el("text", { x: 52, y: 80, fill: "#8cc2ff", "font-size": 12, "font-weight": 700 }, "外部新输入：你的消息随时打断思考"));
+    g.appendChild(el("text", { x: 52, y: 99, fill: "#a7c3dd", "font-size": 10.8 }, "从感知层进入新一轮循环（不会排队到她想完）"));
+    g.appendChild(el("path", { d: "M132,110 L132,244", fill: "none", stroke: "#8cc2ff", "stroke-width": 1.8, "stroke-dasharray": "5 4", "marker-end": "url(#c-arr-blue)" }));
+    g.appendChild(el("rect", { x: 36, y: 640, width: 1396, height: 96, rx: 16, fill: "#0a1422", stroke: "rgba(124,235,215,.2)" }));
+    g.appendChild(el("text", { x: 54, y: 666, fill: "#7cebd7", "font-size": 11.5, "font-weight": 700 }, "当前实时快照（内嵌在 LIVE 页时自动同步她的真实状态）"));
+    const live = state.live;
+    const t1 = live
+      ? `情绪回路：${live.mood || "平静"} · 主导阶段：${live.phase || "感知中"} · 页面状态：${live.speaking ? "正在开口说话" : "持续思考中"}`
+      : "情绪回路：当前为静态预览（在 LIVE 页面里打开会自动显示她的实时情绪与阶段）";
+    const t2 = live && live.thought
+      ? `她此刻的心声：${live.thought.slice(0, 66)}${live.thought.length > 66 ? "…" : ""}`
+      : "提示：上方发光高亮的节点会随她此刻“正在思考 / 正在说话”实时切换（打开「演示数据流转」也可逐步查看）。";
+    g.appendChild(el("text", { x: 54, y: 694, fill: "#e7f3fd", "font-size": 13 }, t1));
+    g.appendChild(el("text", { x: 54, y: 719, fill: "#b7ccde", "font-size": 12 }, t2));
+  }
+
+  function activeSteps() { return state.tab === "cog" ? COG_STEPS : TOPO_STEPS; }
+  function activeNodes() { return state.tab === "cog" ? COG_NODES : TOPO_NODES; }
+
+  function renderStepsBar() {
+    const steps = activeSteps();
+    const row = $("stepsRow");
+    row.innerHTML = "";
+    steps.forEach((s, i) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "step-chip" + (i === state.stepIndex ? " current" : "");
+      b.textContent = `${i + 1}`;
+      b.title = s.title;
+      b.setAttribute("aria-label", s.title);
+      b.addEventListener("click", () => { stopDemo(); applyStep(i); });
+      row.appendChild(b);
+    });
+    applyStepVisualsOnly(state.stepIndex);
+  }
+
+  function applyStepVisualsOnly(idx) {
+    const steps = activeSteps();
+    const s = steps[idx];
+    state.stepIndex = idx;
+    const chips = $("stepsRow").querySelectorAll(".step-chip");
+    chips.forEach((c, i) => c.classList.toggle("current", i === idx));
+    $("stepTitle").textContent = s.title;
+    $("stepDesc").textContent = s.desc;
+    $("stepProduct").innerHTML = "";
+    const b = document.createElement("b");
+    b.textContent = "本步产出物：";
+    $("stepProduct").append(b, document.createTextNode(s.product.replace(/^产物：/, "")));
+    $("flowCounter").textContent = state.playing ? `正在演示 ${idx + 1} / ${steps.length}` : `步骤 ${idx + 1} / ${steps.length}`;
+
+    const nodeSet = new Set(s.nodes);
+    const edgeSet = new Set(s.edges);
+    const prefix = state.tab === "cog" ? "cog" : "topo";
+    $(`${prefix}Svg`).querySelectorAll(".node").forEach((n) => {
+      const id = n.getAttribute("data-node");
+      const inSet = nodeSet.has(id);
+      n.classList.toggle("dimmed", !inSet);
+      n.classList.toggle("active-step", id === s.node);
+    });
+    $(`${prefix}Svg`).querySelectorAll(".edge").forEach((p) => {
+      const eid = p.getAttribute("data-edge");
+      p.classList.toggle("dimmed", !edgeSet.has(eid));
+      p.classList.toggle("active-step", edgeSet.has(eid));
+    });
+  }
+
+  function clearHighlight() {
+    const prefix = state.tab === "cog" ? "cog" : "topo";
+    $(`${prefix}Svg`).querySelectorAll(".node").forEach((n) => n.classList.remove("dimmed", "active-step"));
+    $(`${prefix}Svg`).querySelectorAll(".edge").forEach((p) => p.classList.remove("dimmed", "active-step"));
+    $("flowCounter").textContent = "手动浏览";
+  }
+
+  function stopDemo() {
+    state.playing = false;
+    clearInterval(state.playTimer);
+    state.playTimer = null;
+    $("demoBtn").setAttribute("aria-pressed", "false");
+    $("demoBtn").textContent = "▶ 演示数据流转";
+  }
+
+  function toggleDemo() {
+    if (state.tab === "guide") switchTab("topo");
+    if (state.playing) { stopDemo(); clearHighlight(); return; }
+    state.playing = true;
+    $("demoBtn").setAttribute("aria-pressed", "true");
+    $("demoBtn").textContent = "■ 暂停演示";
+    applyStepVisualsOnly(state.stepIndex);
+    state.playTimer = setInterval(() => {
+      if (!state.playing) return;
+      const next = (state.stepIndex + 1) % activeSteps().length;
+      applyStepVisualsOnly(next);
+    }, 4200);
+  }
+
+  function renderDetail(nodeId) {
+    const n = activeNodes().find((x) => x.id === nodeId);
+    const prefix = state.tab === "cog" ? "cog" : "topo";
+    $(`${prefix}Svg`).querySelectorAll(".node").forEach((g) => {
+      g.classList.toggle("selected", g.getAttribute("data-node") === nodeId);
+    });
+    $("clearSelBtn").hidden = !n;
+    if (!n) {
+      $("detailKind").textContent = "点击上方任意节点";
+      $("detailBody").innerHTML = '<p class="detail-plain">选择一个节点后，这里会显示它的白话解释、输入与输出产物、对应源码文件以及当前运行状态。</p>';
+      return;
+    }
+    state.selected = nodeId;
+    $("detailKind").textContent = n.badge;
+    const body = $("detailBody");
+    body.innerHTML = "";
+    const h = document.createElement("h4");
+    h.className = "detail-title"; h.style.margin = "0 0 4px"; h.textContent = n.title;
+    const f = document.createElement("p");
+    f.className = "detail-file"; f.textContent = n.file;
+    const p = document.createElement("p");
+    p.className = "detail-plain"; p.textContent = n.plain;
+    const dl = document.createElement("dl");
+    dl.className = "kv";
+    const rows = [];
+    if (n.input) rows.push(["输入", n.input]);
+    rows.push(["产物/输出", n.output]);
+    if (n.run) rows.push(["运行方式", n.run]);
+    for (const [k, v] of rows) {
+      const dt = document.createElement("dt"); dt.textContent = k;
+      const dd = document.createElement("dd"); dd.textContent = v;
+      dl.append(dt, dd);
+    }
+    body.append(h, f, p, dl);
+  }
+
+  // ───────────────────────────── 实时状态与认知联动 ─────────────────────────────
+  function readParentLive() {
+    try {
+      if (window.parent && window.parent !== window && window.parent.NLB_LIVE) {
+        const L = window.parent.NLB_LIVE;
+        const doc = window.parent.document;
+        const badge = doc.getElementById("emotionBadge");
+        const phase = doc.getElementById("neuralPhase");
+        const innerText = doc.getElementById("innerThoughtText");
+        return {
+          mood: badge ? badge.textContent : "",
+          phase: phase ? phase.textContent : "",
+          speaking: doc.body.classList.contains("speaking"),
+          thought: innerText ? innerText.textContent : (L.thought && L.thought.text ? String(L.thought.text) : ""),
+          online: true,
+        };
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  function updateCogLive() {
+    const live = readParentLive();
+    state.live = live;
+    drawCogLiveBox();
+    // 非手动演示时，按真实状态柔和高亮当前环节
+    if (!state.playing && state.tab === "cog" && !state.selected) {
+      const target = live && live.speaking ? "c-express" : "c-cortex";
+      $("cogSvg").querySelectorAll(".node").forEach((g) => {
+        g.classList.remove("dimmed");
+        g.classList.toggle("active-step", g.getAttribute("data-node") === target && Boolean(live));
+      });
+    }
+  }
+
+  async function checkHealth() {
+    const pill = $("statusPill"), txt = $("statusText");
+    if (location.protocol === "file:") {
+      const parentLive = readParentLive();
+      if (parentLive) {
+        pill.dataset.state = "live";
+        txt.textContent = `LIVE 在线联动 · ${parentLive.mood || "平静"}`;
+      } else {
+        pill.dataset.state = "static";
+        txt.textContent = "离线预览 · 双击 HTML 即可看完整架构";
+      }
+      return;
+    }
+    try {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 2500);
+      const r = await fetch("/api/health", { credentials: "same-origin", signal: ctrl.signal, cache: "no-store" });
+      clearTimeout(t);
+      if (!r.ok) throw new Error(String(r.status));
+      const h = await r.json();
+      if (h.ok) {
+        pill.dataset.state = "live";
+        txt.textContent = `LIVE 在线 · MQTT ${h.mqtt ? "正常" : "断开"} · ASR ${h.asr && h.asr.ready ? "就绪" : "预热中"}`;
+      } else throw new Error("not ok");
+    } catch (_) {
+      pill.dataset.state = "static";
+      txt.textContent = "服务未连接 · 展示静态代码架构";
+    }
+  }
+
+  // ───────────────────────────── 切换与事件 ─────────────────────────────
+  function switchTab(name) {
+    stopDemo();
+    state.tab = name;
+    state.selected = null;
+    for (const t of ["topo", "cog", "guide"]) {
+      $(`tab-${t}`).setAttribute("aria-selected", t === name ? "true" : "false");
+      $(`view-${t}`).hidden = t !== name;
+    }
+    $("detailSection").hidden = name === "guide";
+    $("demoBtn").hidden = name === "guide";
+    if (name !== "guide") {
+      renderStepsBar();
+      clearHighlight();
+      renderDetail(null);
+    }
+    if (name === "cog") updateCogLive();
+  }
+
+  function init() {
+    // 运行拓扑
+    const bandG = $("topoBands");
+    for (const [x, label] of TOPO_BANDS) {
+      bandG.appendChild(el("rect", { x, y: 10, width: 198, height: 26, rx: 8, fill: "rgba(124,235,215,.05)", stroke: "rgba(142,178,220,.13)" }));
+      bandG.appendChild(el("text", { x: x + 99, y: 27.5, "text-anchor": "middle", fill: "#b9d3e8", "font-size": 11.5, "font-weight": 600 }, label));
+    }
+    drawEdges($("topoEdges"), $("topoLabels"), TOPO_EDGES, "topo");
+    drawNodes($("topoNodes"), TOPO_NODES, "topo", (id) => { stopDemo(); clearHighlight(); renderDetail(id); });
+    drawNotes($("topoNotes"));
+
+    // 认知循环
+    const cb = $("cogBands");
+    cb.appendChild(el("text", { x: 40, y: 34, fill: "#7cebd7", "font-size": 12, "font-weight": 700 }, "LOOP · 持续意识状态机（回边形成“活着”的闭环，非一次性问答）"));
+    drawEdges($("cogEdges"), $("cogLabels"), COG_EDGES, "cog");
+    drawNodes($("cogNodes"), COG_NODES, "cog", (id) => { stopDemo(); clearHighlight(); renderDetail(id); });
+    drawCogLiveBox();
+
+    renderStepsBar();
+    applyStepVisualsOnly(0);
+    clearHighlight();
+
+    document.querySelectorAll(".tab").forEach((t) => {
+      t.addEventListener("click", () => switchTab(t.getAttribute("data-tab")));
+    });
+    $("demoBtn").addEventListener("click", toggleDemo);
+    $("clearSelBtn").addEventListener("click", () => {
+      state.selected = null;
+      clearHighlight();
+      if (state.tab === "cog") updateCogLive();
+      renderDetail(null);
+    });
+    $("fitNoteBtn").addEventListener("click", () => {
+      // 内嵌 iframe 时打开当前同源地址；file:// 时打开自身
+      const url = location.href;
+      window.open(url, "_blank", "noopener");
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && state.tab !== "guide") {
+        stopDemo();
+        state.selected = null;
+        clearHighlight();
+        renderDetail(null);
+      }
+    });
+
+    checkHealth();
+    setInterval(checkHealth, 5000);
+    setInterval(updateCogLive, 2000);
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>

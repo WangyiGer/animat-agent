@@ -35,6 +35,8 @@ async def test_index_static_assets_are_served(live_app):
     assert "redesign.css" in linked, "index.html 应当引用 LIVE 重塑视觉层"
     assert "dialogueThread" in index and "当前对话" in index, "右栏应当只展示当前对话"
     assert 'id="streamWeather"' not in index, "右栏不再展示天气卡"
+    assert 'id="innerCard"' in index and 'id="innerThoughtText"' in index, "右栏应当有未出口心声卡"
+    assert 'id="archBtn"' in index, "顶栏应当提供技术架构入口"
 
     async with test_utils.TestClient(test_utils.TestServer(live_app)) as client:
         for name in linked:
@@ -67,3 +69,43 @@ async def test_unknown_static_file_is_404(live_app):
     async with test_utils.TestClient(test_utils.TestServer(live_app)) as client:
         resp = await client.get("/static/nope.css")
         assert resp.status == 404
+
+@pytest.mark.asyncio
+async def test_architecture_and_html_cache_headers(live_app):
+    """HTML 不得强缓存 24h（避免旧 JS 报错）；架构页可通过 /static/assets 访问。"""
+    app_js = (LIVE_DIR / "app.js").read_text(encoding="utf-8")
+    assert "她在呼吸" in app_js and "它在呼吸" not in app_js
+
+    async with test_utils.TestClient(test_utils.TestServer(live_app)) as client:
+        for path in ("/static/assets/architecture.html", "/static/assets/neural.html"):
+            resp = await client.get(path)
+            assert resp.status == 200, f"{path} -> {resp.status}"
+            cc = resp.headers.get("Cache-Control", "")
+            assert "no-cache" in cc, f"{path} 不应强缓存: {cc}"
+
+        resp = await client.get("/static/assets/architecture.html")
+        html = await resp.text()
+        assert "认知循环图" in html and "大白话与背景" in html
+        assert "cdn." not in html and "fonts.googleapis" not in html
+
+
+
+def test_dialogue_only_holds_user_responses():
+    app = (LIVE_DIR / "app.js").read_text(encoding="utf-8")
+    css = (LIVE_DIR / "redesign.css").read_text(encoding="utf-8")
+    # 自言自语不得写入当前对话气泡，只能更新心声卡并如实标为小声自语
+    assert 'setDialogueHer(text, Date.now() / 1000, { response: snapshot ? true : isResponse });' not in app
+    assert "if (isResponse) {" in app
+    assert 'innerState.kind = "murmur";' in app
+    assert "小声自语" in app
+    # 刷新恢复历史时，没有真实回应就不拿独白冒充对话气泡
+    assert "dialogueState.her = { text: latestAny.text" not in app
+    assert "dialogueState.her = latestAny" not in app
+    # 窄屏使用标准窗口滚动
+    assert "height: auto;" in css
+
+
+def test_inner_and_reply_strip_model_prefix_tags():
+    app = (LIVE_DIR / "app.js").read_text(encoding="utf-8")
+    assert "function cleanThoughtText(raw)" in app
+    assert "const text = innerState.text ? cleanThoughtText(innerState.text)" in app

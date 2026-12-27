@@ -1541,3 +1541,359 @@ body::before { opacity: .35; background-size: 84px 84px; }
     transition: none !important;
   }
 }
+/* ─────────────────────────────────────────────────────────────
+   2026-12-27 LIVE 内容与观感升级
+   - 左栏：收紧标题/体征/记忆卡片留白，把高度让给 3D 脑网络；
+           五维稳态卡加入分色语义，记忆工具按钮收纳到展开态。
+   - 右栏：上方“心声与状态卡”（明确标注未出口独白），下方仍只放当前这一轮对话；
+           顶部新增「技术架构」弹层（响应式宽度，不按 1440 硬缩放）。
+   ───────────────────────────────────────────────────────────── */
+
+.app .arch-btn {
+  border-color: rgba(124, 235, 215, .3);
+  background: linear-gradient(135deg, rgba(124, 235, 215, .13), rgba(140, 194, 255, .08));
+  color: #dffaf3;
+  font-weight: 600;
+}
+.app .arch-btn:hover {
+  border-color: rgba(124, 235, 215, .56);
+  box-shadow: 0 0 24px rgba(124, 235, 215, .14);
+}
+.app .mech-btn:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
+}
+
+/* 技术架构弹层：自适应铺满窗口，不压字 */
+.mech-overlay[data-view="arch"] .mech-shell { border-color: rgba(124, 235, 215, .3); border-radius: 18px; }
+.mech-overlay[data-view="arch"] .mech-viewport { overflow: auto; }
+.mech-overlay[data-view="arch"] #mechFrame { position: absolute; inset: 0; width: 100%; height: 100%; transform: none !important; }
+.mech-overlay[data-view="arch"] .mech-head b em { font-size: 11px; }
+
+/* 3D 视图与左栏信息层级 */
+.app .stage { gap: 9px; }
+.app .neural-counts .stat {
+  padding: 5px 10px 5px;
+  min-width: 88px;
+  row-gap: 0;
+}
+.app .neural-counts .stat b { font-size: 15px; }
+.app .neural-counts .stat small { font-size: 7px; }
+.app .neural-view {
+  flex: 1 1 auto;
+  min-height: 220px;
+  border-color: rgba(124, 235, 215, .18);
+  box-shadow:
+    inset 0 0 90px rgba(0, 0, 0, .58),
+    0 0 52px var(--mood-soft);
+}
+.app .neural-foot {
+  padding: 6px 13px;
+  gap: 12px;
+}
+.app .battery-ring { width: 40px; height: 40px; flex-basis: 40px; }
+.app .battery-num span { font-size: 12.5px; }
+.app .neural-phase .phase-copy b { font-size: 13.5px; }
+
+/* 五维稳态：每个需求有专属色温，数值低仍然优先告警红 */
+.app .vitals { gap: 7px; padding-top: 7px; }
+.app .vitals-story {
+  min-height: 19px;
+  padding: 0 0 0 10px;
+  font-size: 13.5px;
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.app .vitals-story::before { top: 3px; bottom: 3px; }
+.app #vitals { gap: 8px; }
+.app .vital {
+  position: relative;
+  gap: 4px;
+  padding: 7px 10px 7px;
+  border-radius: 11px;
+  overflow: hidden;
+}
+.app .vital::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--vc, var(--teal));
+  opacity: .7;
+}
+.app .vital:nth-child(1) { --vc: #7cebd7; }
+.app .vital:nth-child(2) { --vc: #8cc2ff; }
+.app .vital:nth-child(3) { --vc: #f3a7bf; }
+.app .vital:nth-child(4) { --vc: #f6c978; }
+.app .vital:nth-child(5) { --vc: #b7a6ff; }
+.app .vital .bar { height: 4px; }
+.app .vital .bar i { background: linear-gradient(90deg, rgba(124, 235, 215, .5), var(--vc, var(--mood))); }
+.app .vital-desc { font-size: 9.5px; color: #7f97ad; }
+
+/* 长期记忆卡：信息更紧凑、工具收纳到展开态 */
+.app .memory-themes { gap: 6px 10px; padding-top: 6px; }
+.app .memory-list { max-height: 104px; gap: 6px; }
+.app .memory-item {
+  grid-template-areas:
+    "label meta"
+    "summary summary"
+    "bar bar"
+    "detail detail"
+    "tools tools";
+  gap: 4px 8px;
+  padding: 7px 10px 8px;
+  border-left: 2px solid rgba(124, 235, 215, .34);
+}
+.app .memory-item.open { border-left-color: var(--mood); }
+.app .memory-item b { font-size: 12.5px; }
+.app .memory-item small {
+  -webkit-line-clamp: 1;
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+.app .memory-item.open small { -webkit-line-clamp: 3; }
+.app .memory-tools {
+  position: static;
+  display: none;
+  grid-area: tools;
+  justify-content: flex-start;
+  padding-top: 2px;
+  pointer-events: auto;
+}
+.app .memory-item.open .memory-tools { display: flex; }
+.app .memory-tool { height: 22px; padding: 0 8px; font-size: 9.5px; background: rgba(124, 235, 215, .05); }
+.app .memory-dream { padding: 7px 10px; gap: 4px; }
+
+/* 右栏：心声与状态卡 */
+.app .stream.dialogue-panel {
+  padding: 15px 18px 12px;
+  gap: 10px;
+}
+.app .stream.dialogue-panel .panel-title { padding-bottom: 9px; }
+
+.app .inner-card {
+  position: relative;
+  z-index: 2;
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px 11px;
+  border: 1px solid rgba(124, 235, 215, .2);
+  border-radius: 16px;
+  background:
+    radial-gradient(100% 90% at 0% 0%, var(--mood-soft), transparent 68%),
+    linear-gradient(155deg, rgba(20, 34, 52, .86), rgba(10, 18, 30, .9));
+  box-shadow:
+    0 12px 30px rgba(0, 0, 0, .24),
+    inset 0 1px 0 rgba(255, 255, 255, .05);
+  transition: border-color .3s ease, box-shadow .3s ease;
+}
+
+.app .inner-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.app .inner-orb {
+  position: relative;
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid rgba(124, 235, 215, .32);
+  background: radial-gradient(circle at 38% 32%, rgba(124, 235, 215, .28), rgba(8, 15, 26, .7) 70%);
+  box-shadow: 0 0 18px var(--mood-soft);
+}
+.app .inner-orb i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--mood);
+  box-shadow: 0 0 12px var(--mood);
+  animation: innerBreath 2.8s ease-in-out infinite;
+}
+
+@keyframes innerBreath {
+  0%, 100% { transform: scale(.85); opacity: .78; }
+  50% { transform: scale(1.22); opacity: 1; }
+}
+
+.app .inner-status {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.app .inner-status b {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: .06em;
+  color: #eff8ff;
+}
+.app .inner-status em {
+  font-style: normal;
+  font-size: 10px;
+  letter-spacing: .04em;
+  color: var(--ink-3);
+}
+
+.app .inner-tag {
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(183, 166, 255, .26);
+  background: rgba(183, 166, 255, .08);
+  color: #cbbfff;
+  font-size: 9.5px;
+  letter-spacing: .08em;
+}
+
+.app .inner-quote {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 13px;
+  line-height: 1.7;
+  letter-spacing: .02em;
+  color: #ddebf8;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.app .inner-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 9.5px;
+  color: #859bb2;
+  letter-spacing: .04em;
+}
+
+.app .dialogue-prompts.inner-prompts {
+  justify-content: flex-start;
+  gap: 6px;
+  margin-top: 1px;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(142, 178, 220, .12);
+}
+.app .dialogue-prompts.inner-prompts button {
+  padding: 4px 9px;
+  border-radius: 999px;
+  border-color: rgba(142, 178, 220, .16);
+  background: rgba(12, 22, 36, .56);
+  font-size: 10px;
+  color: #a8bed2;
+}
+
+.app .inner-card[data-state="speaking"] {
+  border-color: rgba(124, 235, 215, .46);
+  box-shadow: 0 0 34px rgba(124, 235, 215, .12), 0 12px 30px rgba(0, 0, 0, .24);
+}
+.app .inner-card[data-state="speaking"] .inner-orb i { animation-duration: .8s; }
+.app .inner-card[data-state="listening"] { border-color: rgba(140, 194, 255, .46); }
+.app .inner-card[data-state="listening"] .inner-tag { border-color: rgba(140, 194, 255, .35); color: #b4d7ff; }
+.app .inner-card[data-state="thinking"] .inner-tag { border-color: rgba(246, 201, 120, .3); color: var(--gold); }
+
+/* 当前这一轮对话区：心声卡下方更聚焦 */
+.app .dialogue-thread {
+  flex: 1 1 auto;
+  min-height: 96px;
+  gap: 16px;
+  padding: 6px 2px;
+}
+.app .dialogue-thread:has(.turn:not([hidden])) {
+  justify-content: flex-start;
+  padding-top: 8px;
+}
+.app .dialogue-thread:has(.turn:not([hidden]))::after { opacity: .45; }
+.app .turn-user .turn-bubble { max-height: 120px; font-size: 13px; padding: 11px 14px; }
+.app .dialogue-thread .speech .bubble {
+  min-height: 58px;
+  max-height: min(34vh, 300px);
+  padding: 14px 16px 14px 38px;
+  font-size: 15px;
+  line-height: 1.78;
+}
+.app .dialogue-thread .speech .who { margin-bottom: 6px; }
+.app .dialogue-panel .dialogue-foot { padding-top: 8px; font-size: 9px; letter-spacing: .12em; }
+
+@media (min-width: 1081px) and (min-height: 781px) {
+  .app .neural-head { align-items: center; }
+  .app .neural-title { gap: 1px; }
+  .app .neural-title b { font-size: 20px; }
+  .app .neural-title > em { display: none; }
+  .app .neural-counts .stat { padding: 4px 10px; }
+  .app .neural-counts .stat small { display: none; }
+  .app .neural-view { min-height: 270px; }
+  .app .vital-desc { display: block; }
+}
+
+/* 矮屏桌面：心声卡紧凑，稳态描述按需收起 */
+@media (min-width: 1081px) and (max-height: 780px) {
+  .app .inner-card { padding: 9px 11px 8px; gap: 5px; border-radius: 13px; }
+  .app .inner-orb { width: 24px; height: 24px; }
+  .app .inner-orb i { width: 7px; height: 7px; }
+  .app .inner-status b { font-size: 11.5px; }
+  .app .inner-status em { font-size: 9px; }
+  .app .inner-quote { font-size: 11.5px; line-height: 1.55; -webkit-line-clamp: 2; }
+  .app .dialogue-prompts.inner-prompts { padding-top: 5px; gap: 4px; }
+  .app .dialogue-prompts.inner-prompts button { padding: 3px 7px; font-size: 9px; }
+  .app .inner-meta { font-size: 8.5px; }
+  .app .neural-view { min-height: 175px; }
+  .app .memory-item small { -webkit-line-clamp: 1; }
+  .app .memory-item.open .memory-tools { display: flex; }
+}
+
+@media (max-width: 1080px) {
+  .app .inner-quote { -webkit-line-clamp: 3; }
+  .app .memory-tools { display: flex; position: static; }
+}
+
+@media (max-width: 720px) {
+  .app .topbar-right { gap: 6px; }
+  .app .mech-btn { padding: 0 8px; }
+  .app .mech-btn span { letter-spacing: .02em; }
+  .app .inner-card { padding: 11px 12px; gap: 7px; }
+  .app .inner-quote { font-size: 12.5px; }
+  .app .dialogue-prompts.inner-prompts button { font-size: 10px; padding: 5px 9px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app .inner-orb i { animation: none !important; }
+  .app .inner-card { transition: none !important; }
+}
+
+/* ── 2026-12-27 二次验收修正：矮屏记忆不裁切、窄屏标准窗口滚动 ── */
+@media (max-width: 1080px) {
+  html, body {
+    height: auto;
+    min-height: 100%;
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+}
+
+@media (min-width: 1081px) and (max-height: 780px) {
+  .app .neural-title > em { display: none; }
+  .app .neural-view { min-height: 158px; }
+  .app .memory-list { max-height: 64px; overflow-y: auto; }
+}
+/* 二次验收终调：1280×720 记忆卡底部留白 */
+@media (min-width: 1081px) and (max-height: 780px) {
+  .app .stage { gap: 6px; padding: 10px 15px 6px; }
+  .app .memory-item { padding: 5px 8px; }
+  .app .vitals { padding-top: 4px; }
+}

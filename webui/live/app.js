@@ -82,6 +82,11 @@
     memoryDrawerRange: $("memoryDrawerRange"),
     memoryDrawerSort: $("memoryDrawerSort"),
     memoryDrawerExport: $("memoryDrawerExport"),
+    innerCard: $("innerCard"),
+    innerStateLabel: $("innerStateLabel"),
+    innerMoodLabel: $("innerMoodLabel"),
+    innerThoughtText: $("innerThoughtText"),
+    innerThoughtMeta: $("innerThoughtMeta"),
   };
 
   const liveState = (window.NLB_LIVE = window.NLB_LIVE || {
@@ -99,6 +104,11 @@
     user: null,   // { text, ts(秒) }
     her: null,    // { text, ts(秒) }
     waiting: false,
+  };
+  const innerState = {
+    text: "",
+    ts: 0,
+    kind: "thought",
   };
 
   let telemetryFrozen = false;
@@ -225,17 +235,80 @@
       .trim();
   }
 
-  function prettyMemoryText(raw) {
+  // 模型有时会在独白/回复开头加 [内部想法]、【心声】、内心独白： 等标记，展示前剥掉
+  function cleanThoughtText(raw) {
+    let s = cleanText(raw);
+    for (let i = 0; i < 2; i++) {
+      s = s.replace(/^(?:[\[【(（]\s*(?:内部想法|内心想法|内心独白|心声|心理活动|自言自语|独白)\s*[\]】)）]\s*[:：]?\s*|(?:内部想法|内心想法|内心独白|心声|心理活动|自言自语)\s*[:：]\s*)/, "").trim();
+    }
+    return s;
+  }
+
+  function normMemoryKey(text) {
+    return String(text || "").toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, "");
+  }
+
+  function bigramJaccard(a, b) {
+    if (a.length < 3 || b.length < 3) return 0;
+    const gramsA = new Set();
+    const gramsB = new Set();
+    for (let i = 0; i < a.length - 1; i += 1) gramsA.add(a.slice(i, i + 2));
+    for (let i = 0; i < b.length - 1; i += 1) gramsB.add(b.slice(i, i + 2));
+    if (!gramsA.size || !gramsB.size) return 0;
+    let inter = 0;
+    gramsA.forEach((g) => { if (gramsB.has(g)) inter += 1; });
+    return inter / (gramsA.size + gramsB.size - inter);
+  }
+
+  function dedupeSentenceParts(candidates, maxCount = 2) {
+    const kept = [];
+    const keptKeys = [];
+    for (const raw of candidates) {
+      const piece = String(raw || "").trim().replace(/^[…\.。、，,;；:\s]+|[，,、\s]+$/g, "");
+      if (!piece) continue;
+      const key = normMemoryKey(piece);
+      if (key.length < 2) continue;
+      let dup = false;
+      for (const prevKey of keptKeys) {
+        if (key === prevKey) { dup = true; break; }
+        if (key.length >= 8 && prevKey.includes(key)) { dup = true; break; }
+        if (prevKey.length >= 8 && key.includes(prevKey)) { dup = true; break; }
+        if (key.length >= 6 && bigramJaccard(key, prevKey) >= 0.62) { dup = true; break; }
+      }
+      if (dup) continue;
+      kept.push(piece);
+      keptKeys.push(key);
+      if (kept.length >= maxCount) break;
+    }
+    return kept;
+  }
+
+  function joinMemorySentences(parts) {
+    return parts.reduce((acc, part) => {
+      if (!acc) return part;
+      return acc + (/[。！？!?…；;，,、]$/.test(acc) ? "" : "；") + part;
+    }, "");
+  }
+
+  function prettyMemoryText(raw, maxSentences = 2) {
     let s = cleanText(raw);
     // 记忆原文里带着 [aloud] / [mutter] 这类来源标记，展示前去掉，读起来更像一句人话
     s = s.replace(/\[(?:aloud|mutter|thought|whisper|speech|say|response|auto|proactive)\]/gi, " ");
     s = s.replace(/\s+/g, " ").trim();
-    s = s.replace(/^[…\.。、，;；:\s]+/, "");
     s = s.replace(/([。！？!?])[；;]\s*(?:…+|\.{3,})\s*/g, "$1");
     s = s.replace(/([。！？!?])[；;]\s*/g, "$1");
-    s = s.replace(/；\s*…+/g, " · ");
+    s = s.replace(/；\s*…+/g, "。");
     s = s.replace(/…{2,}/g, "…");
-    return s.trim();
+    const pieces = s.match(/[^。！？!?；;\n]+[。！？!?…]*[。！？!?]?/g) || [];
+    const cleaned = pieces
+      .map((p) => p.replace(/[…\s]+/g, "…").replace(/([。！？!?])$/, "$1").trim())
+      .map((p) => p.replace(/…+$/, (m) => (p.endsWith("。") ? "" : m)));
+    const deduped = dedupeSentenceParts(cleaned, maxSentences);
+    if (!deduped.length) {
+      const fallback = dedupeSentenceParts([s], 1);
+      return fallback.length ? fallback[0] : "";
+    }
+    return joinMemorySentences(deduped).replace(/。；/g, "。");
   }
 
   // 朗读只取前一两句：回复偶尔会带上一整段独白，全念完要四十秒，
@@ -286,6 +359,63 @@
     }
     if (els.streamMoodNote) {
       els.streamMoodNote.textContent = (key && MOOD_NOTES[key]) || CALM_NOTE;
+    }
+    renderInnerCard();
+  }
+
+  function innerRelativeTime(stampMs) {
+    if (!Number.isFinite(stampMs) || stampMs <= 0) return "刚刚";
+    const diffSec = Math.max(0, Math.round((Date.now() - stampMs) / 1000));
+    if (diffSec < 10) return "刚刚";
+    if (diffSec < 60) return `${diffSec} 秒前`;
+    const min = Math.floor(diffSec / 60);
+    if (min < 60) return `${min} 分钟前`;
+    const hour = Math.floor(min / 60);
+    if (hour < 24) return `${hour} 小时前`;
+    return "早些时候";
+  }
+
+  function renderInnerCard() {
+    if (!els.innerCard) return;
+    const speaking = document.body.classList.contains("speaking") ||
+      Boolean(els.speechText && els.speechText.classList.contains("speaking"));
+    const listening = Boolean(els.mic && els.mic.classList.contains("listening"));
+    const transcribing = Boolean(els.mic && els.mic.classList.contains("transcribing"));
+    const waiting = Boolean(dialogueState.waiting);
+    const mode = speaking ? "speaking" : listening ? "listening" : transcribing ? "transcribing" : waiting ? "thinking" : "idle";
+    els.innerCard.dataset.state = mode;
+    if (els.innerStateLabel) {
+      els.innerStateLabel.textContent = speaking
+        ? "正在开口说话"
+        : listening
+          ? "正在听你说话"
+          : transcribing
+            ? "正在听懂你的话"
+            : waiting
+              ? "正在想你刚说的话"
+              : "安静思考中";
+    }
+    if (els.innerMoodLabel) {
+      const moodName = (els.emotionBadge && els.emotionBadge.textContent.trim()) || "平静";
+      els.innerMoodLabel.textContent = `此刻情绪 · ${moodName}`;
+    }
+    const moodKey = document.body.dataset.mood || CALM_MOOD;
+    const fallbackNote = (moodKey && MOOD_NOTES[moodKey]) || CALM_NOTE;
+    if (els.innerThoughtText) {
+      const text = innerState.text ? cleanThoughtText(innerState.text) : "";
+      els.innerThoughtText.textContent = text
+        ? (text.length > 170 ? text.slice(0, 168).trim() + "…" : text)
+        : `情绪体感：${fallbackNote}。`;
+    }
+    if (els.innerThoughtMeta) {
+      if (!innerState.text) {
+        els.innerThoughtMeta.textContent = "内心独白 · 还没捕捉到新的心声";
+      } else if (innerState.kind === "murmur") {
+        const tag = speaking ? "正在小声自语 · 不是对你说" : "小声自语 · 说给自己听";
+        els.innerThoughtMeta.textContent = `${tag} · ${innerRelativeTime(innerState.ts)}`;
+      } else {
+        els.innerThoughtMeta.textContent = `内心独白 · 未说出口 · ${innerRelativeTime(innerState.ts)}`;
+      }
     }
   }
 
@@ -347,6 +477,7 @@
       els.dialogueStatus.dataset.tone = waiting ? "waiting" : "idle";
     }
     if (els.dialogueThread) els.dialogueThread.scrollTop = 0;
+    renderInnerCard();
   }
 
   function setDialogueUser(text, ts) {
@@ -368,7 +499,7 @@
   }
 
   function setDialogueHer(text, ts, opts = {}) {
-    const body = cleanText(text);
+    const body = cleanThoughtText(text);
     if (!body) return;
     const when = dialogueTs(ts);
     // 很久以前的那句“你”和一次主动自言自语不是同一轮，不硬拼在一起
@@ -384,7 +515,7 @@
     els.dot.classList.toggle("on", state === "online");
     els.dot.classList.toggle("off", state === "offline");
     els.connText.textContent =
-      state === "online" ? "已连接 · 它在呼吸" : state === "offline" ? "连接断开，重连中…" : "连接中…";
+      state === "online" ? "已连接 · 她在呼吸" : state === "offline" ? "连接断开，重连中…" : "连接中…";
   }
 
   function toast(text, duration = 2600) {
@@ -1225,20 +1356,21 @@
         return;
       }
       const memories = Array.isArray(dream.memories) ? dream.memories : [];
-      const parts = memories.slice(0, 3)
-        .map((memory) => prettyMemoryText(memory.summary || memory.text || ""))
-        .filter(Boolean);
+      const fragments = [];
+      memories.forEach((memory) => {
+        const raw = prettyMemoryText(memory && (memory.summary || memory.text) || "", 2);
+        if (!raw) return;
+        const pieces = raw.match(/[^。！？!?；;\n]+[。！？!?]?/g) || [raw];
+        pieces.forEach((piece) => fragments.push(piece));
+      });
+      const parts = dedupeSentenceParts(fragments, 3);
       if (els.memoryDreamMeta) {
         els.memoryDreamMeta.textContent =
           `${dreamAgo(dream.created_at)} · ${memories.length} 段旧记忆重新浮现`;
       }
       if (els.memoryDreamText) {
-        const dreamBody = parts.reduce(
-          (acc, part) => (acc ? acc + (/[。！？!?…；;，,、]$/.test(acc) ? "" : "；") + part : part),
-          "",
-        );
         els.memoryDreamText.textContent = parts.length
-          ? dreamBody + (memories.length > parts.length ? "…" : "")
+          ? joinMemorySentences(parts) + (memories.length > parts.length ? "…" : "")
           : "几段没有留下文字的旧经历";
       }
       els.memoryDream.hidden = false;
@@ -1581,8 +1713,16 @@
       lastProactiveText = body;
       lastProactiveStamp = stamp;
     }
+    if (d.utterance_type !== "response" && body) {
+      if (!snapshot || !innerState.text || stamp >= innerState.ts) {
+        innerState.text = body;
+        innerState.ts = stamp;
+        innerState.kind = "thought";
+      }
+    }
     liveState.thought = d;
     liveState.lastThoughtAt = performance.now();
+    renderInnerCard();
     if (d.utterance_type === "response") resetNextHint();
     const tag =
       d.utterance_type === "response" ? "回应" : d.trigger === "external" ? "外界" : "自发";
@@ -1943,8 +2083,15 @@
       ? speechType === "response"
       : Boolean(lastThought && lastThought.utterance_type === "response") &&
         performance.now() - num(liveState.lastThoughtAt) < 15000;
-    // 右栏只保留当前这一轮：她说的话直接替换上一句
-    setDialogueHer(text, Date.now() / 1000, { response: snapshot ? true : isResponse });
+    // 右栏只保留“我和她的对话”：自言自语/小声嘀咕绝不覆盖当前对话，只进心声卡展示
+    if (isResponse) {
+      setDialogueHer(text, Date.now() / 1000, { response: true });
+    } else if (!snapshot) {
+      innerState.text = text;
+      innerState.ts = Date.now();
+      innerState.kind = "murmur";
+      renderInnerCard();
+    }
     if (snapshot) return;
     const speakText = speechExcerpt(text, isMutter ? 80 : 115);
     speak(speakText, speed, volume, false, isResponse);
@@ -2434,7 +2581,6 @@
             .map((x) => ({ ...x, text: cleanText(x.data.text), response: x.data.utterance_type === "response" }))
             .filter((x) => x.text)
             .sort((a, b) => a.ts - b.ts);
-          const latestAny = usable[usable.length - 1] || null;
           const latestResponse = [...usable].reverse().find((x) => x.response) || null;
           const nowSec = Date.now() / 1000;
           if (historyUser) {
@@ -2446,13 +2592,10 @@
               dialogueState.her = null;
               dialogueState.waiting = true;
             } else {
-              dialogueState.her = latestAny && latestAny.ts >= historyUser.ts ? { text: latestAny.text, ts: latestAny.ts } : null;
+              // 只展示她真正的回应；超时后的自言自语留在心声卡，不冒充对话回复
+              dialogueState.her = null;
               dialogueState.waiting = false;
             }
-          } else if (!dialogueState.her && latestAny) {
-            // 还没有人跟她说话时，就显示她此刻最后一句
-            dialogueState.her = { text: latestAny.text, ts: latestAny.ts };
-            dialogueState.waiting = false;
           }
         }
         renderDialogue();
@@ -2784,5 +2927,6 @@
   loadDreamLog();
   setInterval(loadMemoryThemes, 60000);
   setInterval(loadDreamLog, 60000);
+  setInterval(renderInnerCard, 900);
   connect();
 })();

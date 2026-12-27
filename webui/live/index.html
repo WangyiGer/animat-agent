@@ -8,16 +8,20 @@
 <link rel="stylesheet" href="/static/style.css?v=20261216c" />
 <link rel="stylesheet" href="/static/neural-panel.css?v=20261216c" />
 <link rel="stylesheet" href="/static/polish.css?v=20261216c" />
-<link rel="stylesheet" href="/static/redesign.css?v=20261220a" />
+<link rel="stylesheet" href="/static/redesign.css?v=20261227b" />
 </head>
 <body data-avatar="ready" data-mood="calm">
 <div class="app">
   <header class="topbar">
     <div class="brand">ANIMAT<span>LIVE</span><small>数字生命 · 此刻正在发生</small></div>
     <div class="topbar-right">
-      <button id="mechBtn" class="mech-btn" type="button" title="查看她的自我意识与数字激素如何流转">
+      <button id="mechBtn" class="mech-btn" type="button" title="查看她的自我意识与数字激素如何流转" aria-controls="mechOverlay" aria-expanded="false">
         <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false"><path d="M12 3.5a3 3 0 0 0-3 3v.4a3 3 0 0 0-1.8 5.3A3 3 0 0 0 10 17.6V18a3 3 0 0 0 6 0v-.4a3 3 0 0 0 1.8-5.4A3 3 0 0 0 15 6.9v-.4a3 3 0 0 0-3-3Z" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M12 6.5v11M9 9.5h6M9 14.5h6" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
         <span>内在机制</span>
+      </button>
+      <button id="archBtn" class="mech-btn arch-btn" type="button" title="查看技术架构图、认知循环图与外行也能懂的项目说明" aria-controls="mechOverlay" aria-expanded="false">
+        <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false"><circle cx="5.5" cy="12" r="2.4" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="18.5" cy="5.5" r="2.4" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="18.5" cy="18.5" r="2.4" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M7.7 10.8 16.3 6.8M7.7 13.2 16.3 17.2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+        <span>技术架构</span>
       </button>
       <span id="pcBusy" class="pc-busy" hidden><i></i><span id="pcBusyText">正在操作…</span><button id="pcStop" class="pc-stop" type="button" hidden title="停下正在跑的任务">停下</button></span>
       <div class="conn"><i id="dot"></i><span id="connText">连接中…</span></div>
@@ -43,7 +47,7 @@
       </div>
 
       <div class="neural-view" id="neuralView">
-        <iframe id="neuralFrame" src="/static/assets/neural.html?v=20261214a&amp;embed=1" title="神经基质 · 实时网络重建" loading="eager" allow="fullscreen"></iframe>
+        <iframe id="neuralFrame" src="/static/assets/neural.html?v=20261227a&amp;embed=1" title="神经基质 · 实时网络重建" loading="eager" allow="fullscreen"></iframe>
         <div class="neural-view-label"><i></i><span>实时 3D 脑网络</span><em>拖拽旋转 · 滚轮缩放</em></div>
         <div class="neural-view-meta" aria-hidden="true"><span id="neuralRenderMode">电信号传导</span><i></i><span id="neuralSourceMode">实时同步</span></div>
         <div class="neural-loading" id="neuralLoading" role="status" aria-live="polite" tabindex="-1">
@@ -113,11 +117,30 @@
       </div>
     </section>
 
-    <aside class="stream dialogue-panel" aria-label="当前对话">
+    <aside class="stream dialogue-panel" aria-label="心声与当前对话">
       <div class="panel-title">
-        <div class="section-heading"><span class="section-index">03</span><span>当前对话</span><em>只保留这一轮</em></div>
+        <div class="section-heading"><span class="section-index">03</span><span>此刻的对话</span><em>心声与回应</em></div>
         <span class="hint" id="dialogueStatus" data-tone="idle">此刻</span>
       </div>
+      <section class="inner-card" id="innerCard" data-state="idle" aria-label="她的内心独白与状态">
+        <div class="inner-top">
+          <span class="inner-orb" aria-hidden="true"><i></i></span>
+          <div class="inner-status">
+            <b id="innerStateLabel">安静思考中</b>
+            <em id="innerMoodLabel">此刻情绪 · 平静</em>
+          </div>
+          <span class="inner-tag">她的内心</span>
+        </div>
+        <p class="inner-quote" id="innerThoughtText">她在安静地感受身体与周围，有什么想法会慢慢浮上来。</p>
+        <div class="inner-meta">
+          <span id="innerThoughtMeta">内心独白 · 未说出口</span>
+        </div>
+        <div class="dialogue-prompts inner-prompts" aria-label="快捷关心">
+          <button type="button" data-prompt="你现在脑子里在想什么？">你在想什么？</button>
+          <button type="button" data-prompt="你现在身体感觉怎么样？">身体舒服吗？</button>
+          <button type="button" data-prompt="陪我待一会儿吧">陪我待一会儿</button>
+        </div>
+      </section>
       <div class="dialogue-thread" id="dialogueThread">
         <div class="empty dialogue-empty" id="dialogueEmpty" role="status" aria-live="polite">
           <span class="empty-pulse" aria-hidden="true"><i></i></span>
@@ -138,7 +161,7 @@
           <div class="bubble" id="speechText" aria-live="polite">还没开口。</div>
         </div>
       </div>
-      <div class="dialogue-foot">当前对话 · 旧思绪已收起</div>
+      <div class="dialogue-foot">心声留给自己 · 对话只留这一轮</div>
       <div id="thoughts" class="thoughts" hidden></div>
       <div class="stream-next" id="streamNext" hidden><i></i><span id="streamNextText"></span>
         <button id="streamJump" class="stream-jump" type="button" hidden>回到最新 <span aria-hidden="true">↓</span></button>
@@ -194,8 +217,8 @@
   <div id="toast" class="toast"></div>
 </div>
 
-<div id="mechOverlay" class="mech-overlay" hidden>
-  <div id="mechShell" class="mech-shell">
+<div id="mechOverlay" class="mech-overlay" data-view="mech" hidden>
+  <div id="mechShell" class="mech-shell" role="dialog" aria-modal="true" aria-labelledby="mechTitle">
     <div class="mech-head">
       <b><span id="mechTitle">机制流转</span> <em id="mechSub">自我意识 × 数字激素</em></b>
       <button id="mechClose" class="mech-close" type="button">关闭 ×</button>
@@ -249,7 +272,7 @@
   </div>
 </div>
 
-<script src="/static/app.js?v=20261216c"></script>
+<script src="/static/app.js?v=20261227b"></script>
 <script>
 (() => {
   const overlay = document.getElementById('mechOverlay');
@@ -257,16 +280,32 @@
   const viewport = document.getElementById('mechViewport');
   const frame = document.getElementById('mechFrame');
   const mechBtn = document.getElementById('mechBtn');
+  const archBtn = document.getElementById('archBtn');
   const title = document.getElementById('mechTitle');
   const sub = document.getElementById('mechSub');
   const DW = 1440, DH = 900;
   let scale = 1;
+  let returnFocus = null;
 
   const views = {
-    mech: { src: '/static/assets/flow.html', title: '机制流转', sub: '自我意识 × 数字激素', label: '自我意识 × 数字激素 · 动态流转' }
+    mech: { src: '/static/assets/flow.html', title: '机制流转', sub: '自我意识 × 数字激素', label: '自我意识 × 数字激素 · 动态流转', fixed: true },
+    arch: { src: '/static/assets/architecture.html', title: '技术架构全景', sub: '运行拓扑 × 认知循环 × 大白话说明', label: 'NLB 数字生命 · 技术架构与项目说明', fixed: false }
   };
 
   function fit() {
+    if (frame.dataset.view === 'arch') {
+      const w = Math.max(320, Math.min(window.innerWidth - 24, 1560));
+      const h = Math.max(360, window.innerHeight - 24);
+      shell.style.width = w + 'px';
+      viewport.style.width = w + 'px';
+      viewport.style.height = (h - 38) + 'px';
+      frame.style.width = '100%';
+      frame.style.height = '100%';
+      frame.style.transform = 'none';
+      return;
+    }
+    frame.style.width = DW + 'px';
+    frame.style.height = DH + 'px';
     const maxW = Math.min(window.innerWidth - 40, 1500);
     const maxH = window.innerHeight - 40;
     scale = Math.min(maxW / DW, (maxH - 38) / DH, 1);
@@ -276,24 +315,36 @@
     viewport.style.height = h + 'px';
     frame.style.transform = 'scale(' + scale + ')';
   }
-  function open(kind) {
+  function open(kind, trigger) {
     const v = views[kind] || views.mech;
+    returnFocus = trigger || document.activeElement;
+    overlay.dataset.view = kind in views ? kind : 'mech';
     title.textContent = v.title;
     sub.textContent = v.sub;
     frame.title = v.label;
-    if (frame.dataset.view !== kind) {
-      frame.dataset.view = kind;
+    if (frame.dataset.view !== (kind in views ? kind : 'mech')) {
+      frame.dataset.view = kind in views ? kind : 'mech';
       frame.src = v.src;
     }
     overlay.hidden = false;
     fit();
     document.body.classList.add('mech-open');
+    mechBtn.setAttribute('aria-expanded', String(kind === 'mech'));
+    archBtn.setAttribute('aria-expanded', String(kind === 'arch'));
+    document.getElementById('mechClose').focus({ preventScroll: true });
   }
   function close() {
+    if (overlay.hidden) return;
     overlay.hidden = true;
     document.body.classList.remove('mech-open');
+    mechBtn.setAttribute('aria-expanded', 'false');
+    archBtn.setAttribute('aria-expanded', 'false');
+    const target = returnFocus || archBtn;
+    returnFocus = null;
+    if (target && typeof target.focus === 'function') target.focus({ preventScroll: true });
   }
-  mechBtn.addEventListener('click', () => open('mech'));
+  mechBtn.addEventListener('click', () => open('mech', mechBtn));
+  archBtn.addEventListener('click', () => open('arch', archBtn));
   document.getElementById('mechClose').addEventListener('click', close);
   overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !overlay.hidden) close(); });

@@ -278,6 +278,29 @@ def test_cloud_llm_disables_thinking_by_default():
     assert llm._thinking_extra() == {"thinking": {"type": "disabled"}}
 
 
+def test_blas_thread_defaults_bounded_in_subprocess():
+    """新进程只 import animat 就应默认收敛 BLAS 线程，且尊重外部显式配置。"""
+    import os
+    import subprocess
+
+    code = (
+        "import os, animat; "
+        "print(','.join(os.environ.get(k, '') for k in "
+        "('OPENBLAS_NUM_THREADS', 'OMP_NUM_THREADS', 'MKL_NUM_THREADS', 'NUMEXPR_NUM_THREADS')))"
+    )
+    env = os.environ.copy()
+    for key in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
+        env.pop(key, None)
+    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env, timeout=30)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.strip() == "1,1,1,1"
+
+    env["OPENBLAS_NUM_THREADS"] = "4"
+    r2 = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env, timeout=30)
+    assert r2.returncode == 0, r2.stderr
+    assert r2.stdout.strip().split(",")[0] == "4"
+
+
 def test_cloud_llm_can_enable_thinking():
     llm = CloudLLM(CloudLLMConfig(thinking="enabled"))
     assert llm._thinking_extra() == {"thinking": {"type": "enabled"}}

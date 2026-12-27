@@ -119,7 +119,7 @@ python3 -m pytest tests/ -v
 | Scenario: Emotion Mixing | 4 | 恐惧+关怀、疼痛升级 RAGE、安全抚摸、PANIC 压过 PLAY |
 | Scenario: Spontaneous | 4 | 主动说/自言自语分类、记忆检索词拼接、低电经历召回 |
 
-合计 **101 passed**。`test_memory_themes.py` 会验证“工作台/书架/电量/天气/社交”分桶，避免 300 多条记忆全部塌成一条主题；同时验证改名、置顶、隐藏、恢复和撤销持久化。`test_memory_search.py` 验证记忆流的关键词多词匹配、情绪筛选、主题筛选、时间范围筛选和相关度排序；`test_memory_export.py` 验证 Markdown 导出结构；`test_dream_replay.py` 验证梦境只在空闲/冷却条件满足时发生，并确实提升被回放记忆的访问权重。
+当前全量合计 **120 passed, 1 skipped**（2026-12-27 实测；此前 101 项基线已扩充主题搜索、运行时加固与 LIVE 静态契约测试）。`test_memory_themes.py` 会验证“工作台/书架/电量/天气/社交”分桶，避免 300 多条记忆全部塌成一条主题；同时验证改名、置顶、隐藏、恢复和撤销持久化。`test_memory_search.py` 验证记忆流的关键词多词匹配、情绪筛选、主题筛选、时间范围筛选和相关度排序；`test_memory_export.py` 验证 Markdown 导出结构；`test_dream_replay.py` 验证梦境只在空闲/冷却条件满足时发生，并确实提升被回放记忆的访问权重。
 
 ---
 

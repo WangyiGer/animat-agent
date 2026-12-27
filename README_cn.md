@@ -14,6 +14,12 @@
 
 Animat Agent 不是聊天机器人，而是一个持续运行的"生命体"。它通过传感器感知物理世界，拥有内驱力和情感，能在无人交互时主动行动——因为无聊而探索，因为孤独而寻求陪伴，因为电量低而焦虑求救。
 
+> 📖 **新手先看（外行也能懂）**：[《项目白话说明：背景、原理、用法与 FAQ》](docs/guide-cn.md) ｜ 交互式架构图：本地浏览器双击打开 [`docs/architecture.html`](docs/architecture.html)（或在运行中的 [LIVE 页面](http://127.0.0.1:8090/) 右上角点「技术架构」）。
+>
+> ![LIVE 界面实拍](docs/live-preview.png)
+>
+> ![运行拓扑架构图](docs/architecture.png)
+
 核心设计原则：
 
 - **双进程脑**：潜意识进程高频运行（稳态衰减、反射响应），意识进程触发式唤醒 LLM
@@ -286,7 +292,7 @@ animat-agent/
 └── LICENSE
 ```
 
-> 测试基线：`python -m pytest tests -q` 当前为 **101 passed**。`tests/scenarios/` 覆盖电量生命周期、混合情感、自发行为与记忆检索三类场景；这些场景测试不依赖 MQTT/Redis/LLM，可在几秒内跑完。
+> 测试基线：`python -m pytest tests -q` 当前为 **120 passed, 1 skipped**（2026-12-27 实测）。`tests/scenarios/` 覆盖电量生命周期、混合情感、自发行为与记忆检索三类场景；这些场景测试不依赖 MQTT/Redis/LLM，可在几秒内跑完。
 
 > 实现状态：Phase 1 / 2 / 3 / 4 / 5 已集成到运行中的 agent；Phase 2（AttentionModulator）已接入
 > `stream_cortex.py`（每轮自发思维都计算 logit bias 并传入推理），与 v0.1 稳态文本调制并存。

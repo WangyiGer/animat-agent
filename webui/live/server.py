@@ -1363,8 +1363,10 @@ async def asset(request: web.Request) -> web.FileResponse:
         raise web.HTTPNotFound()
     if not target.is_file():
         raise web.HTTPNotFound()
-    # JS bundle 必须重新验证；VRM 体积大，允许短缓存减少重复下载。
-    cache = "no-cache" if target.suffix.lower() == ".js" else "public, max-age=86400"
+    # JS / HTML 必须每次重新验证：内嵌页 neural.html、architecture.html 更新频繁，
+    # 24h 强缓存会让浏览器跑到旧版脚本（曾导致旧 neural.html 缓存残留 SyntaxError）。
+    # VRM 模型体积大，才允许短缓存减少重复下载。
+    cache = "no-cache" if target.suffix.lower() in (".js", ".html") else "public, max-age=86400"
     return web.FileResponse(target, headers={"Cache-Control": cache})
 
 

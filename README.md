@@ -5,16 +5,31 @@
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Live](https://img.shields.io/badge/LIVE-127.0.0.1%3A8090-00C2A8)](http://127.0.0.1:8090/)
-[![Tests](https://img.shields.io/badge/tests-101%20passed-brightgreen)](tests/)
+[![Tests](https://img.shields.io/badge/tests-120%20passed-brightgreen)](tests/)
 
 Animat 不是“问一句答一句”的聊天机器人。它把 LLM 放进一个持续运行的身体里：有电量、温度、触摸、声音与视觉输入，有恐惧、好奇、孤独、舒适与敌意等内在回路，也有会随时间遗忘和重新浮现的记忆。
 
-项目以 **“对话 + 语音 + 具身表现 + 电脑操作”** 为主线。你可以直接说话，它会用语音回应；它会在没有输入时继续思考；当身体状态变化时，它的注意力、情绪和表达也会随之改变。
+项目以 **“对话 + 语音 + 具身表现”** 为主线（电脑软件工具可选、本机当前默认关闭）。你可以直接说话，它会用语音回应；它会在没有输入时继续思考；当身体状态变化时，它的注意力、情绪和表达也会随之改变。
+
+---
+
+## 新手先看（3 分钟看懂这个项目）
+
+> 不懂代码也能看懂：为什么做“数字生命”、屏幕上心声与对话怎么区分、哪些是模拟哪些是真实在跑、常见疑问，都写在白话说明里。
+
+- 📖 **[《项目白话说明：背景、原理、用法与 FAQ》](docs/guide-cn.md)**
+- 🕸️ **[交互式技术架构全景图（单文件 HTML）](docs/architecture.html)** —— 双击本地文件用浏览器打开即可交互（在 GitHub 网页上点开会显示源码）；也可直接打开下方运行中的 [LIVE 页面](http://127.0.0.1:8090/) 点右上角 **`技术架构`** 按钮内嵌查看。
+- 📸 高清静态图：[运行拓扑图 PNG](docs/architecture.png) ｜ [持续认知循环图 PNG](docs/cognitive-loop.png) ｜ [LIVE 界面实拍](docs/live-preview.png)
+
+![LIVE 界面实拍（3D 神经基质 + 心声卡 + 当前一轮对话）](docs/live-preview.png)
+
+![运行拓扑架构图](docs/architecture.png)
 
 ---
 
 ## 目录
 
+- [新手先看](#新手先看3-分钟看懂这个项目)
 - [核心能力](#核心能力)
 - [系统架构](#系统架构)
 - [技术栈](#技术栈)
@@ -36,7 +51,7 @@ Animat 不是“问一句答一句”的聊天机器人。它把 LLM 放进一�
 |---|---|
 | 语音对话 | 浏览器录音 → 本地 SenseVoice ASR → LLM → Edge TTS / Windows SAPI 语音回复 |
 | 连续交流 | 多轮上下文、用户开口自动打断、思考与说话解耦 |
-| 3D 人物 | LIVE 页面中的 VRM 人物、表情/动作状态、身体数据可视化 |
+| 3D 神经基质与心声对话 | LIVE 左栏为 1,156 神经元 / 2,110 突触的实时 3D 脑网络（`neural.html`，已替代早期 VRM 人物立绘）；右栏上方心声卡展示未出口独白/小声自语，下方只保留“你一句、她一句”的当前对话 |
 | 内在驱动 | 电量、温度、归属、刺激、安全五个维度共同影响情绪与行为 |
 | 情绪混合 | 主导情绪 + 次导情绪，支持恐惧、愤怒、关怀、玩耍、惊慌等组合 |
 | 注意力调制 | 五个注意力回路（danger / social / explore / comfort / hostility）在启动时扩展语义种子词，当前约 155 个 token |
@@ -44,12 +59,14 @@ Animat 不是“问一句答一句”的聊天机器人。它把 LLM 放进一�
 | 长期主题 | 每 30 分钟把零散记忆聚成最多 4 条主题，并注入思考与对话上下文 |
 | 梦境回放 | 连续空闲 10 分钟后回放 2–5 条情感显著但久未访问的旧记忆；只强化、不改写，并作为“不是刚刚发生”的联想注入下一轮独白 |
 | 多 Animat 同伴 | MQTT 同伴链交换 presence / speech / emotion；同伴只进入自发思维，`peer_say` 只发社交语音 |
-| 电脑 / Agent 操作 | 8 个桌面软件白名单、23 个工具，支持打开软件、发送指令、回读 GUI Agent 回复 |
+| 电脑 / Agent 操作 | 8 个桌面软件白名单、23 个工具（代码缺省开启；本机 `.env` 当前设为 `ANIMAT_TOOLS=0` 关闭，开启后敏感桌面操作仍需人工确认） |
 | 生命周期 | 页面关闭后回收后台进程，避免常驻占用内存 |
 
 ---
 
 ## 系统架构
+
+![持续认知循环（按 StreamCortex 真实循环绘制，非 LangGraph 框架依赖）](docs/cognitive-loop.png)
 
 ```mermaid
 flowchart LR
@@ -94,7 +111,7 @@ flowchart LR
 | 消息与状态 | MQTT（amqtt）、Redis（Memurai / Redis） |
 | 记忆 | SQLite、numpy、离线 HashEmbedder |
 | Web 服务 | aiohttp、WebSocket |
-| 前端 | HTML / CSS / JavaScript、Three.js、VRM |
+| 前端 | HTML / CSS / JavaScript、Three.js（WebGL 3D 神经基质） |
 | 语音 | SenseVoice ASR、Edge TTS、Windows SAPI 兜底 |
 | 测试 | pytest、pytest-asyncio、pytest-timeout |
 
@@ -130,8 +147,9 @@ animat-agent/
 │  ├─ voice.py                # 语音编解码与 TTS/ASR 适配
 │  ├─ index.html              # 页面结构
 │  ├─ app.js                  # 前端交互与 3D 控制
-│  ├─ style.css               # 视觉样式
-│  └─ assets/                 # VRM 人物、Three.js bundle、实验页面
+│  ├─ style.css               # 基础样式
+│  ├─ redesign.css            # 深空极光玻璃视觉层
+│  └─ assets/                 # neural.html（3D 神经基质）、architecture.html（交互架构图）、Three.js bundle
 ├─ tests/
 │  ├─ scenarios/              # 生命周期、情绪混合、自发行为场景测试
 │  └─ test_*.py               # 记忆、主题、语音、注意力、运行时加固
@@ -225,7 +243,7 @@ python scripts/demo_attention_modulator.py
 | `ANIMAT_MODEL_PATH` | 本地 GGUF 路径 | `local` 模式必填 |
 | `ANIMAT_N_CTX` | 上下文窗口 | 默认 `4096`，不建议低于 4096 |
 | `ANIMAT_N_GPU_LAYERS` | GPU 卸载层数 | 不填则自动探测；`0` 为纯 CPU |
-| `ANIMAT_TOOLS` | 工具总开关 | `1` 开启，`0` 退化为纯文本对话 |
+| `ANIMAT_TOOLS` | 电脑工具总开关（代码缺省 `1`；本机 `.env` 当前为 `0`） | `0` 关闭电脑软件工具（说话不受影响），`1` 开启且敏感操作仍需人工确认 |
 | `DEEPSEEK_API_KEY` | 联网搜索 | 可选 |
 | `ANIMAT_SEARCH_MAX_PER_DAY` | 每日搜索上限 | 默认 `200` |
 | `ANIMAT_AGENT_WATCH_SECONDS` | GUI Agent 回读时长 | 默认 `300` 秒 |
@@ -258,7 +276,7 @@ LIVE 服务默认监听 `127.0.0.1:8090`：
 | `PATCH` | `/api/memory/themes/{topic}` | 重命名、置顶、隐藏或恢复某个主题；写入 `data/memory_theme_overrides.json` |
 | `GET` | `/api/voices` | 可用音色列表 |
 | `POST` | `/api/asr` | 语音转文字 |
-| `GET` | `/api/tts?text=...&voice=...` | 文字转 WAV 语音 |
+| `GET` | `/api/tts?text=...&voice=...` | 文字转语音音频（Edge TTS 返回 `audio/mpeg` MP3，需登录会话） |
 
 示例：
 
@@ -275,7 +293,7 @@ curl "http://127.0.0.1:8090/api/tts?text=你好，我是数字生命。&voice=lo
 pytest -q
 ```
 
-当前基线为 **101 passed**，覆盖：
+当前基线为 **120 passed, 1 skipped**（2026-12-27 实测；1 项跳过为需显式开启 `ANIMAT_RUN_LLM_EVAL=1` 的云端压力评估），覆盖：
 
 - 稳态与情绪混合
 - 生命周期：电量下降 → 恐惧 → 充电恢复
@@ -304,7 +322,9 @@ pytest -q
 ## 当前状态与限制
 
 - 当前主要运行方式是 **Windows 本地五组件栈**：`devstack`、`bot_simulator`、`env_simulator`、`animat`、`live`。
-- 3D 人物与语音链路已接入 LIVE 页面；前端 `assets/` 约 58MB，包含 VRM 模型与 Three.js bundle。
+- LIVE 页面主视图已升级为 **3D 神经基质（`neural.html`）+ 心声状态卡 + 当前一轮对话**（早期 VRM 人物立绘不再作为界面主视图），顶栏新增 `技术架构` 内嵌弹层；自言自语与回应严格分离，自言自语不会覆盖你和她的当前对话。
+- 稳定性加固：默认将 OpenBLAS/OpenMP/MKL 线程数限制为 1（不覆盖显式环境变量），开发栈脚本默认关闭遥测以避免低内存下子进程初始化闪退；`.js`/`.html` 静态资源返回 `Cache-Control: no-cache` 防止旧缓存混跑。
+- 生命周期：最后一个 LIVE 页面关闭且 15 秒内无重连时自动停止本地五组件后台栈（`lifecycle.ps1` 手动管理也可），重新打开页面自动拉起。
 - 实际部署可以使用云端 OpenAI 兼容接口；本地 GGUF + GPU 推理是可选路径，不是当前默认运行方式。
 - 传感器目前以模拟器为主，尚未接入真实触觉、听觉、视觉硬件。
 - 长期记忆主题按工作台、书架、电量、天气、社交五个领域先分桶再聚类，LIVE 面板可展开代表记忆、点“全部”翻看该主题完整记忆流，并在记忆流内按关键词和情绪筛选、切换时间/相关度排序，命中的关键词会在摘要和原文中高亮，也可把当前筛选结果导出为 Markdown；“全库”按钮可跨主题搜索全部可见记忆，并可按主题、情绪和时间范围继续收窄、标出每条记忆所属主题（点主题标签可直接只看该主题）；记忆流按日期分组，支持手动触发重建、改名/置顶/隐藏和撤销，调整会持久化，Animat 在 10 秒内重新读取。
